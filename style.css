@@ -443,3 +443,5 @@ body.travado { overflow: hidden; }
 .acum-barras .real.neg { background: var(--saida); }
 .acum-barras .prev { background: #C9D1C7; height: 5px; }
 .acum-val { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.9rem; white-space: nowrap; }
+.hero-grade.quatro { grid-template-columns: 1fr 1fr; row-gap: 0.75rem; }
+.hero-grade.quatro > :last-child { grid-column: 1 / -1; padding-top: 0.6rem; border-top: 1px solid rgba(255, 255, 255, 0.12); }
