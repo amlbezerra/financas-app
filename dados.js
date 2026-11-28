@@ -70,6 +70,19 @@ export function criarApi(sb) {
     atualizarLancamento: async (id, campos) => ok(await sb.from("lancamentos").update(campos).eq("id", id)),
     parcelasPendentes: async (compraId) => ok(await sb.from("lancamentos").select("id, parcela")
       .eq("compra_id", compraId).eq("status", "pendente").eq("origem", "manual").order("parcela")),
+    /** Lançamentos à mão, a confirmar, iguais a um que veio do extrato (mesma conta e valor, datas próximas). */
+    pendentesIguais: async (l) => ok(await sb.from("lancamentos").select(COLS_LANC)
+      .eq("conta_id", l.conta_id).eq("valor_centavos", l.valor_centavos).eq("status", "pendente").eq("origem", "manual")
+      .gte("data", L.somarDias(l.data, -35)).lte("data", L.somarDias(l.data, 35)).neq("id", l.id)),
+    /** Gastos do extrato, sem categoria, que podem ser o pagamento de um item do orçamento. */
+    async possiveisPagamentos(mes, previsto, contas) {
+      const tipo = new Map(contas.map((c) => [c.id, c.tipo]));
+      const margem = Math.max(Math.round(previsto * 0.15), 1000);
+      return (await api.lancamentosDoMes(mes))
+        .filter((l) => l.status === "confirmado" && l.categoria_id == null && l.valor_centavos < 0
+          && tipo.get(l.conta_id) === "corrente" && Math.abs(-l.valor_centavos - previsto) <= margem)
+        .sort((a, b) => Math.abs(-a.valor_centavos - previsto) - Math.abs(-b.valor_centavos - previsto));
+    },
     /** Só apaga o que foi lançado à mão e ainda não bateu com o extrato. */
     excluirLancamentos: async (ids) => ok(await sb.from("lancamentos").delete()
       .in("id", [].concat(ids)).eq("status", "pendente").eq("origem", "manual")),

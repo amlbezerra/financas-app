@@ -267,7 +267,7 @@ export function dadosDemo(hoje = L.hojeISO()) {
   // importados sem categoria (para a tela Revisar)
   for (const [d, v, desc] of [[2, -18.5, "Compra com Cartão 02/11 08:14 PADARIA PAO QUENTE"],
     [8, -32.9, "Compra com Cartão 08/11 19:40 PADARIA PAO QUENTE"], [12, -64.0, "Pix - Enviado 12/11 ACADEMIA FORMA"],
-    [16, -27.5, "Compra com Cartão 16/11 12:03 FARMACIA POPULAR"]]) {
+    [16, -27.5, "Compra com Cartão 16/11 12:03 FARMACIA POPULAR"], [6, -500, "Pagamento de Boleto ADV SILVA"]]) {
     const data = dia(mesHoje, d);
     if (data <= L.somarDias(hoje, -3)) {
       lancamentos.push({ id: id++, data, valor_centavos: Math.round(v * 100), conta_id: 1, categoria_id: null, descricao: desc,

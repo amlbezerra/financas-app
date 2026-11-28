@@ -1,5 +1,6 @@
 // Revisar: o que o app não resolveu sozinho — escolher par do extrato, categorizar, cancelar pendentes.
 import * as L from "./logica.js";
+import { verificarDuplicata } from "./detalhe.js";
 import { abrirFolha, aviso, chipsCategorias, confirmar, esc, fecharFolha, icone, linhaMovimento } from "./ui.js";
 
 let dados = null;
@@ -142,6 +143,7 @@ function categorizar(l, ctx) {
           fecharFolha();
           aviso(outros ? `Categoria salva e aplicada em mais ${outros} lançamento${outros > 1 ? "s" : ""}.` : "Categoria salva.");
           if (usarRegra) await ctx.recarregarCadastros();
+          await verificarDuplicata(ctx, l);
           ctx.recarregar();
         } catch (e) { erro(e.message); alvo.disabled = false; }
       }

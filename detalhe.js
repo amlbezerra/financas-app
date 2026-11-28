@@ -77,6 +77,7 @@ export async function abrirDetalhe(ctx, id) {
           await ctx.api.atualizarLancamento(l.id, mudancas);
           fecharFolha();
           aviso("Lançamento atualizado.");
+          if (catId != null && catId !== l.categoria_id) await verificarDuplicata(ctx, l);
           ctx.recarregar();
         } catch (e) { erro(e.message); alvo.disabled = false; }
       }
@@ -109,4 +110,19 @@ export async function abrirDetalhe(ctx, id) {
       }
     },
   });
+}
+
+/** Depois de categorizar um lançamento confirmado, oferece apagar o lançado à mão que é o mesmo pagamento. */
+export async function verificarDuplicata(ctx, l) {
+  if (l.status !== "confirmado") return false;
+  const iguais = await ctx.api.pendentesIguais(l);
+  if (!iguais.length) return false;
+  const p = iguais[0];
+  const sim = await confirmar({
+    titulo: "Parece o mesmo pagamento",
+    texto: `Também existe <b>${esc(p.descricao || "um lançamento")}</b> de ${L.brl(p.valor_centavos)} em ${dma(p.data)}, lançado à mão e ainda a confirmar, na mesma conta. Se for o mesmo pagamento, ele sai e fica só o do extrato.`,
+    botao: "Apagar o repetido",
+  });
+  if (sim) { await ctx.api.excluirLancamentos(p.id); aviso("Repetido apagado. Ficou só o do extrato."); }
+  return sim;
 }

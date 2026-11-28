@@ -92,7 +92,38 @@ export default {
   limpar() { dados = null; semeado = false; },
 };
 
-function pagar(item, ctx) {
+async function pagar(item, ctx) {
+  const mes = ctx.estado.mes;
+  const cands = item.categoria_id != null
+    ? (await ctx.api.possiveisPagamentos(mes, item.previsto, ctx.estado.contas)).slice(0, 5) : [];
+  if (cands.length) {
+    let escolhido = null;
+    const html = () => `<p class="texto-folha">Encontrei no extrato ${cands.length > 1 ? "gastos parecidos" : "um gasto parecido"}, ainda sem categoria. Se for este, ele passa a contar em <b>${esc(nomeDe(item))}</b>, sem criar lançamento repetido.</p>
+      ${cands.map((l) => `<button class="opcao" data-acao="escolher" data-valor="${l.id}" aria-pressed="${escolhido === l.id}">
+        <span class="radio"></span><span><b>${esc(l.descricao || "Sem descrição")}</b>
+        <small>${L.brl(l.valor_centavos)} · ${l.data.slice(8, 10)}/${l.data.slice(5, 7)} · ${esc(ctx.estado.contasMap.get(l.conta_id)?.nome ?? "")}</small></span></button>`).join("")}
+      <button class="salvar" data-acao="usar" ${escolhido ? "" : "disabled"}>É este</button>
+      <button class="secundario" data-acao="novo">Não, registrar um pagamento novo</button>`;
+    abrirFolha({
+      titulo: `Já pagou ${nomeDe(item)}?`, html: html(),
+      acao: async (a, alvo, folha) => {
+        if (a === "escolher") { escolhido = Number(alvo.dataset.valor); folha.redesenhar(html()); }
+        if (a === "usar") {
+          alvo.disabled = true;
+          await ctx.api.definirCategoria(escolhido, item.categoria_id);
+          fecharFolha();
+          aviso(`Pagamento ligado a ${nomeDe(item)}.`);
+          ctx.recarregar();
+        }
+        if (a === "novo") { fecharFolha(true); novoPagamento(item, ctx); }
+      },
+    });
+    return;
+  }
+  novoPagamento(item, ctx);
+}
+
+function novoPagamento(item, ctx) {
   const hoje = L.hojeISO();
   const data = ctx.estado.mes === L.mesDe(hoje) ? hoje : `${ctx.estado.mes}-${String(item.dia || 1).padStart(2, "0")}`;
   ctx.abrirLancamento({ titulo: `Pagar ${nomeDe(item)}`, valor: item.previsto, categoriaId: item.categoria_id,
