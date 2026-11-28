@@ -5,6 +5,8 @@ import { abrirFolha, aviso, chipsCategorias, confirmar, esc, fecharFolha, icone 
 let dados = null, semeado = false;
 
 const paraCampo = (c) => (c ? (c / 100).toFixed(2).replace(".", ",") : "");
+const NOME_AUTO = { cartao: "Cartão de crédito", outros: "Outras despesas" };
+const nomeDe = (it) => NOME_AUTO[it.papel] ?? it.nome;
 const COR = { pago: "#2F7D5B", ok: "#2F7D5B", acima: "#B23A3A", atrasada: "#B23A3A", vence: "#C08A1E" };
 
 export default {
@@ -68,7 +70,7 @@ export default {
             ${icone(it.papel === "cartao" ? "Cartão" : it.papel === "outros" ? "Sem categoria"
               : ctx.estado.categorias.get(it.categoria_id)?.nome ?? it.nome)}
             <span class="orc-meio">
-              <span class="orc-linha"><span class="orc-nome">${esc(it.nome)}</span>
+              <span class="orc-linha"><span class="orc-nome">${esc(nomeDe(it))}</span>
                 <span class="pilula ${it.classe}">${esc(it.rotulo)}</span></span>
               <span class="orc-valores">${L.brl(it.executado)} <small>de ${L.brl(it.previsto)}</small></span>
               ${barra}
@@ -93,22 +95,22 @@ export default {
 function pagar(item, ctx) {
   const hoje = L.hojeISO();
   const data = ctx.estado.mes === L.mesDe(hoje) ? hoje : `${ctx.estado.mes}-${String(item.dia || 1).padStart(2, "0")}`;
-  ctx.abrirLancamento({ titulo: `Pagar ${item.nome}`, valor: item.previsto, categoriaId: item.categoria_id,
-    descricao: item.nome, data, soCorrente: true });
+  ctx.abrirLancamento({ titulo: `Pagar ${nomeDe(item)}`, valor: item.previsto, categoriaId: item.categoria_id,
+    descricao: nomeDe(item), data, soCorrente: true });
 }
 
 function editar(item, ctx) {
   const novo = !item;
   const normal = novo || item.papel === "normal";
   const mes = ctx.estado.mes;
-  const e = { nome: item?.nome ?? "", categoria: item?.categoria_id ?? null, variavel: item?.variavel ?? false };
+  const e = { nome: item ? nomeDe(item) : "", categoria: item?.categoria_id ?? null, variavel: item?.variavel ?? false };
   const html = () => `
     ${!novo ? `<div class="orc-info"><span class="pilula ${item.classe}">${esc(item.rotulo)}</span>
       <span>${L.brl(item.executado)} de ${L.brl(item.previsto)} em ${esc(L.nomeMes(mes))}</span></div>` : ""}
     ${!novo && item.papel === "normal" && !item.variavel && item.executado === 0 && item.previsto > 0 && mes <= L.mesDe(L.hojeISO())
       ? `<button class="salvar claro" data-acao="pagar">Registrar pagamento</button>` : ""}
-    <div class="campo"><label for="o-nome">Nome do item</label>
-      <input id="o-nome" type="text" value="${esc(e.nome)}" placeholder="Ex.: Escola"></div>
+    ${normal ? `<div class="campo"><label for="o-nome">Nome do item</label>
+      <input id="o-nome" type="text" value="${esc(e.nome)}" placeholder="Ex.: Escola"></div>` : ""}
     ${normal ? `<div class="campo"><span class="rotulo">Categoria</span>
         <div class="chips">${chipsCategorias(ctx.estado.categorias, e.categoria)}</div>
         <input id="o-cat-nova" type="text" placeholder="Nome da nova categoria" ${e.categoria === "nova" ? "" : "hidden"}
@@ -129,13 +131,13 @@ function editar(item, ctx) {
       <small class="ajuda">Para um mês diferente, como IPVA ou coparticipação maior.</small></div>` : ""}
     <p class="erro" id="o-erro"></p>
     <button class="salvar" data-acao="salvar">${novo ? "Adicionar item" : "Salvar"}</button>
-    ${!novo && item.papel === "normal" ? `<button class="secundario perigo-txt" data-acao="remover">Remover item</button>` : ""}`;
+    ${!novo ? `<button class="secundario perigo-txt" data-acao="remover">Remover item</button>` : ""}`;
 
   abrirFolha({
-    titulo: novo ? "Novo item" : item.nome, html: html(),
+    titulo: novo ? "Novo item" : nomeDe(item), html: html(),
     acao: async (a, alvo, folha) => {
       const guardarCampos = () => {
-        e.nome = document.getElementById("o-nome").value;
+        e.nome = document.getElementById("o-nome")?.value ?? e.nome;
         e.variavel = document.getElementById("o-var")?.checked ?? e.variavel;
         e.prev = document.getElementById("o-prev").value; e.dia = document.getElementById("o-dia").value;
         e.mes = document.getElementById("o-mes")?.value; e.catNova = document.getElementById("o-cat-nova")?.value;
@@ -154,7 +156,7 @@ function editar(item, ctx) {
       }
       if (a === "pagar") { fecharFolha(true); pagar(item, ctx); }
       if (a === "remover") {
-        if (await confirmar({ titulo: "Remover item", texto: `Tirar <b>${esc(item.nome)}</b> do orçamento? Os lançamentos continuam.`,
+        if (await confirmar({ titulo: "Remover item", texto: `Tirar <b>${esc(nomeDe(item))}</b> do orçamento? Os lançamentos continuam.${item.papel !== "normal" ? " Os gastos que ele somava deixam de aparecer no orçamento." : ""}`,
                               botao: "Remover", perigo: true })) {
           await ctx.api.removerItem(item.id);
           aviso("Item removido.");
@@ -176,7 +178,7 @@ function editar(item, ctx) {
         try {
           let catId = e.categoria;
           if (catId === "nova") { catId = (await ctx.api.criarCategoria(e.catNova ?? "")).id; await ctx.recarregarCadastros(); }
-          const nome = e.nome.trim() || ctx.estado.categorias.get(catId)?.nome || "Item";
+          const nome = NOME_AUTO[item?.papel] ?? (e.nome.trim() || ctx.estado.categorias.get(catId)?.nome || "Item");
           await ctx.api.salvarItem({ id: item?.id, papel: item?.papel ?? "normal", nome, categoria_id: catId,
             variavel: e.variavel, previsto_centavos: prev, dia_vencimento: dia });
           if (!novo && doMesFinal !== (item.ajustadoNoMes ? item.previsto : null)) {

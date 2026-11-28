@@ -66,6 +66,13 @@ export function criarApi(sb) {
     faturasFuturas: async (mes) => ok(await sb.from("lancamentos")
       .select("fatura, valor_centavos").eq("status", "pendente").gt("fatura", mes)),
     inserirLancamentos: async (linhas) => ok(await sb.from("lancamentos").insert(linhas)),
+    lancamento: async (id) => ok(await sb.from("lancamentos").select(COLS_LANC + ", compra_id").eq("id", id).maybeSingle()),
+    atualizarLancamento: async (id, campos) => ok(await sb.from("lancamentos").update(campos).eq("id", id)),
+    parcelasPendentes: async (compraId) => ok(await sb.from("lancamentos").select("id, parcela")
+      .eq("compra_id", compraId).eq("status", "pendente").eq("origem", "manual").order("parcela")),
+    /** Só apaga o que foi lançado à mão e ainda não bateu com o extrato. */
+    excluirLancamentos: async (ids) => ok(await sb.from("lancamentos").delete()
+      .in("id", [].concat(ids)).eq("status", "pendente").eq("origem", "manual")),
     definirCategoria: async (ids, categoriaId) => ok(await sb.from("lancamentos")
       .update({ categoria_id: categoriaId }).in("id", [].concat(ids))),
     cancelarLancamento: async (id) => ok(await sb.from("lancamentos")

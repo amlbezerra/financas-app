@@ -120,7 +120,7 @@ export function linhaMovimento(l, { categorias, contas, extra = "" }) {
 export function listaPorDia(lancamentos, opcoes) {
   return L.agruparPorDia(lancamentos).map((g) => `
     <div class="dia">${esc(L.rotuloDia(g.data))}</div>
-    ${g.itens.map((l) => linhaMovimento(l, opcoes)).join("")}`).join("");
+    ${g.itens.map((l) => `<button class="linha-toque" data-acao="mov" data-valor="${l.id}">${linhaMovimento(l, opcoes)}</button>`).join("")}`).join("");
 }
 
 /** Deixa à vista o item escolhido em listas que rolam (chips de conta, categoria e período). */

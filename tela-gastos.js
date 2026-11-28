@@ -93,9 +93,9 @@ export default {
         const meta = [l.data.slice(8, 10) + "/" + l.data.slice(5, 7), esc(ctx.estado.contasMap.get(l.conta_id)?.nome ?? "")];
         if (l.total_parcelas) meta.push(`parcela ${l.parcela}/${l.total_parcelas}`);
         if (l.status === "pendente") meta.push(`<span class="selo">a confirmar</span>`);
-        return `<div class="mov sem-ico"><div class="mov-txt"><div class="mov-desc">${esc(l.descricao || g.nome)}</div>
+        return `<button class="linha-toque" data-acao="mov" data-valor="${l.id}"><div class="mov sem-ico"><div class="mov-txt"><div class="mov-desc">${esc(l.descricao || g.nome)}</div>
           <div class="mov-meta">${meta.map((m) => `<span>${m}</span>`).join("")}</div></div>
-          <span class="mov-val">${L.brl(Math.abs(l.valor_centavos))}</span></div>`;
+          <span class="mov-val">${L.brl(Math.abs(l.valor_centavos))}</span></div></button>`;
       }).join("")}</div></details>`).join("");
 
     return topo + `

@@ -3,6 +3,7 @@ import * as L from "./logica.js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 import { criarApi } from "./dados.js";
 import { abrirLancamento } from "./lancar.js";
+import { abrirDetalhe } from "./detalhe.js";
 import { aviso, esc, esquecer, fecharFolha, folhaAberta, guardar, lembrar, rolarSelecionados } from "./ui.js";
 import inicio from "./tela-inicio.js";
 import gastos from "./tela-gastos.js";
@@ -201,6 +202,7 @@ document.addEventListener("click", async (ev) => {
     case "mes-ant": ctx.trocarMes(L.somarMeses(estado.mes, -1)); return;
     case "mes-prox": ctx.trocarMes(L.somarMeses(estado.mes, 1)); return;
     case "lancar": abrirLancamento(ctx); return;
+    case "mov": abrirDetalhe(ctx, Number(alvo.dataset.valor)).catch((e) => aviso(`Erro: ${e.message}`)); return;
     case "atualizar": await recarregarCadastros().catch(() => {}); aviso("Dados atualizados."); carregar(); return;
     case "sair": sair(); return;
   }

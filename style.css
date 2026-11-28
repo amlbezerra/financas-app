@@ -418,3 +418,10 @@ body.travado { overflow: hidden; }
 .menu-lista small { display: block; color: var(--neutro); font-size: 0.82rem; }
 .menu-lista i { font-style: normal; color: var(--neutro); font-size: 1.2rem; }
 .chip.novo[aria-pressed="true"] { color: #fff; border-style: solid; }
+
+.badge[hidden] { display: none; }
+.det-valor { font: 700 2.1rem/1.1 var(--titulo); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.det-valor.pos { color: var(--entrada); }
+.det-info { display: flex; flex-wrap: wrap; gap: 0.3rem 0.7rem; color: var(--neutro); font-size: 0.85rem; margin: 0.35rem 0 1.1rem; }
+.nota { color: var(--neutro); font-size: 0.85rem; background: var(--fundo); border-radius: 12px; padding: 0.7rem 0.85rem; margin: 0.8rem 0 0; }
+.linha-toque .mov.sem-ico { grid-template-columns: 1fr auto; }
