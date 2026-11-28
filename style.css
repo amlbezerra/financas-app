@@ -425,3 +425,21 @@ body.travado { overflow: hidden; }
 .det-info { display: flex; flex-wrap: wrap; gap: 0.3rem 0.7rem; color: var(--neutro); font-size: 0.85rem; margin: 0.35rem 0 1.1rem; }
 .nota { color: var(--neutro); font-size: 0.85rem; background: var(--fundo); border-radius: 12px; padding: 0.7rem 0.85rem; margin: 0.8rem 0 0; }
 .linha-toque .mov.sem-ico { grid-template-columns: 1fr auto; }
+
+/* orçamento: sobra e acumulado */
+.hero.sobra .hero-valor.neg { color: #FFB3A6; }
+.orc-toque.estatico { cursor: default; }
+.txt-entrada { color: var(--entrada) !important; }
+.acum { background: var(--folha); border: 1px solid var(--linha); border-radius: 20px; padding: 1rem 1.1rem; }
+.acum-totais { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; margin-bottom: 0.9rem; }
+.acum-totais span { display: block; font-size: 0.8rem; color: var(--neutro); }
+.acum-totais b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+.acum-mes { display: grid; grid-template-columns: 2.4rem 1fr auto; gap: 0.6rem; align-items: center; padding: 0.3rem 0; }
+.acum-mes.atual .acum-nome { font-weight: 700; color: var(--tinta); }
+.acum-nome { font-size: 0.85rem; color: var(--neutro); }
+.acum-barras { display: flex; flex-direction: column; gap: 3px; }
+.acum-barras i { display: block; height: 8px; border-radius: 4px; }
+.acum-barras .real { background: var(--entrada); }
+.acum-barras .real.neg { background: var(--saida); }
+.acum-barras .prev { background: #C9D1C7; height: 5px; }
+.acum-val { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.9rem; white-space: nowrap; }

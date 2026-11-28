@@ -62,7 +62,7 @@ export function criarApi(sb) {
       .neq("status", "cancelado").gte("data", ini).lte("data", fim)
       .order("data", { ascending: false }).order("id", { ascending: false })),
     saldos: async (dia) => ok(await sb.rpc("saldo_contas", { dia })),
-    evolucao: async (ate) => ok(await sb.rpc("evolucao_mensal", { ate, qtd: 6 })),
+    evolucao: async (ate, qtd = 6) => ok(await sb.rpc("evolucao_mensal", { ate, qtd })),
     faturasFuturas: async (mes) => ok(await sb.from("lancamentos")
       .select("fatura, valor_centavos").eq("status", "pendente").gt("fatura", mes)),
     inserirLancamentos: async (linhas) => ok(await sb.from("lancamentos").insert(linhas)),
@@ -75,13 +75,14 @@ export function criarApi(sb) {
       .eq("conta_id", l.conta_id).eq("valor_centavos", l.valor_centavos).eq("status", "pendente").eq("origem", "manual")
       .gte("data", L.somarDias(l.data, -35)).lte("data", L.somarDias(l.data, 35)).neq("id", l.id)),
     /** Gastos do extrato, sem categoria, que podem ser o pagamento de um item do orçamento. */
-    async possiveisPagamentos(mes, previsto, contas) {
+    async possiveisPagamentos(mes, previsto, contas, receita = false) {
       const tipo = new Map(contas.map((c) => [c.id, c.tipo]));
       const margem = Math.max(Math.round(previsto * 0.15), 1000);
+      const sinal = receita ? 1 : -1;
       return (await api.lancamentosDoMes(mes))
-        .filter((l) => l.status === "confirmado" && l.categoria_id == null && l.valor_centavos < 0
-          && tipo.get(l.conta_id) === "corrente" && Math.abs(-l.valor_centavos - previsto) <= margem)
-        .sort((a, b) => Math.abs(-a.valor_centavos - previsto) - Math.abs(-b.valor_centavos - previsto));
+        .filter((l) => l.status === "confirmado" && l.categoria_id == null && l.valor_centavos * sinal > 0
+          && tipo.get(l.conta_id) === "corrente" && Math.abs(Math.abs(l.valor_centavos) - previsto) <= margem)
+        .sort((a, b) => Math.abs(Math.abs(a.valor_centavos) - previsto) - Math.abs(Math.abs(b.valor_centavos) - previsto));
     },
     /** Só apaga o que foi lançado à mão e ainda não bateu com o extrato. */
     excluirLancamentos: async (ids) => ok(await sb.from("lancamentos").delete()
@@ -216,9 +217,28 @@ export function criarApi(sb) {
       await api.gravarAjuste("orcamento_semeado", "1");
       return true;
     },
-    itensOrcamento: async () => ok(await sb.from("orcamento")
-      .select("id, nome, categoria_id, papel, previsto_centavos, variavel, dia_vencimento, ordem")
-      .eq("ativo", 1).order("ordem").order("id")),
+    // "*" para funcionar também antes de existir a coluna "tipo" (receitas)
+    itensOrcamento: async () => ok(await sb.from("orcamento").select("*").eq("ativo", 1).order("ordem").order("id")),
+    async ajustesOrcamentoPeriodo(ini, fim) {
+      const r = ok(await sb.from("orcamento_mes").select("item_id, mes, valor_centavos").gte("mes", ini).lte("mes", fim));
+      const porMes = new Map();
+      for (const x of r) {
+        if (!porMes.has(x.mes)) porMes.set(x.mes, new Map());
+        porMes.get(x.mes).set(x.item_id, x.valor_centavos);
+      }
+      return porMes;
+    },
+    /** Cria o item "Salário" uma vez. Devolve null se o banco ainda não tem a coluna de receitas. */
+    async semearReceitas(itens) {
+      if (itens.length && !("tipo" in itens[0])) return null;
+      if (await api.lerAjuste("receitas_semeadas")) return false;
+      if (!itens.some(L.ehReceita)) {
+        const cat = await api.criarCategoria("Salário");
+        await api.salvarItem({ nome: "Salário", categoria_id: cat.id, tipo: "receita", previsto_centavos: 0 });
+      }
+      await api.gravarAjuste("receitas_semeadas", "1");
+      return true;
+    },
     async ajustesOrcamento(mes) {
       const r = ok(await sb.from("orcamento_mes").select("item_id, valor_centavos").eq("mes", mes));
       return new Map(r.map((x) => [x.item_id, x.valor_centavos]));
@@ -231,6 +251,7 @@ export function criarApi(sb) {
       }
       if (item.id) return ok(await sb.from("orcamento").update(dados).eq("id", item.id));
       const max = ok(await sb.from("orcamento").select("ordem").order("ordem", { ascending: false }).limit(1));
+      if (item.tipo === "receita") dados.tipo = "receita";
       return ok(await sb.from("orcamento").insert({ ...dados, papel: "normal", ordem: (max[0]?.ordem ?? 0) + 1 }));
     },
     removerItem: async (id) => ok(await sb.from("orcamento").update({ ativo: 0 }).eq("id", id)),

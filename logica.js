@@ -214,7 +214,10 @@ export function statusItem(it, mes, hoje) {
  * Previsto x executado de cada item. Cada despesa cai em um só item:
  * na categoria dela, se tiver item; senão em "Cartão de crédito" ou "Outras despesas".
  */
-export function execucaoOrcamento(itens, ajustesMes, lancamentos, categorias, contas, mes, hoje) {
+export const ehReceita = (it) => it.tipo === "receita";
+
+export function execucaoOrcamento(todos, ajustesMes, lancamentos, categorias, contas, mes, hoje) {
+  const itens = todos.filter((i) => !ehReceita(i));
   const tipoConta = new Map(contas.map((c) => [c.id, c.tipo]));
   const lanc = lancamentos.filter((l) => !categorias.get(l.categoria_id)?.transferencia);
   const orcadas = new Set(itens.filter((i) => i.papel === "normal" && i.categoria_id != null)
@@ -240,7 +243,64 @@ export function execucaoOrcamento(itens, ajustesMes, lancamentos, categorias, co
     [item.rotulo, item.classe, item.detalhe] = statusItem(item, mes, hoje);
     return item;
   });
-  return { itens: resultado, faturaTotal };
+
+  // Receitas: cada entrada cai no item da sua categoria; o resto vai para "outras entradas"
+  const recItens = todos.filter(ehReceita);
+  const recCats = new Set(recItens.map((i) => i.categoria_id));
+  const entradas = lanc.filter((l) => l.valor_centavos > 0);
+  const receitas = recItens.map((it) => {
+    const item = {
+      ...it, dia: it.dia_vencimento ?? null,
+      previsto: ajustesMes.get(it.id) ?? it.previsto_centavos,
+      executado: entradas.filter((l) => l.categoria_id === it.categoria_id).reduce((s, l) => s + l.valor_centavos, 0),
+      previstoPadrao: it.previsto_centavos, ajustadoNoMes: ajustesMes.has(it.id),
+    };
+    [item.rotulo, item.classe, item.detalhe] = statusReceita(item, mes, hoje);
+    return item;
+  });
+  const outrasReceitas = entradas.filter((l) => !recCats.has(l.categoria_id)).reduce((s, l) => s + l.valor_centavos, 0);
+  const real = {
+    receitas: entradas.reduce((s, l) => s + l.valor_centavos, 0),
+    despesas: -lanc.filter((l) => l.valor_centavos < 0).reduce((s, l) => s + l.valor_centavos, 0) || 0,
+  };
+  return { itens: resultado, faturaTotal, receitas, outrasReceitas, real };
+}
+
+/** Selo de uma receita prevista: recebida, a receber ou atrasada. */
+export function statusReceita(it, mes, hoje) {
+  const prev = it.previsto, rec = it.executado;
+  const tol = Math.max(100, Math.round(prev * 0.01));
+  const mesHoje = mesDe(hoje), diaHoje = Number(hoje.slice(8, 10));
+  if (rec > 0) {
+    if (prev && prev - rec > tol) return ["Recebido", "pago", `${brl(prev - rec)} a menos que o previsto`];
+    if (prev && rec - prev > tol) return ["Recebido", "pago", `${brl(rec - prev)} a mais que o previsto`];
+    return ["Recebido", "pago", ""];
+  }
+  if (prev === 0) return ["Defina o previsto", "neutro", ""];
+  const dia = it.dia;
+  if (mes < mesHoje) return ["Não recebido", "atrasada", ""];
+  if (mes > mesHoje || !dia) return ["A receber", "apagar", dia ? `cai dia ${dia}` : ""];
+  if (diaHoje > dia) return ["Atrasado", "atrasada", `era para cair dia ${dia}`];
+  return ["A receber", "apagar", dia === diaHoje ? "cai hoje" : `cai dia ${dia}`];
+}
+
+/** Previsto de um item num mês (com o ajuste daquele mês, se houver). */
+const previstoNoMes = (it, ajustes, mes) => ajustes.get(mes)?.get(it.id) ?? it.previsto_centavos;
+
+/**
+ * Sobra de cada mês do ano até `ate`: real (entrou − saiu) e prevista pelo orçamento.
+ * Só conta meses que têm lançamentos, para não somar previsões de antes de começar a usar o app.
+ */
+export function acumuladoAno(evolucao, itens, ajustesPorMes, ate) {
+  const ano = ate.slice(0, 4);
+  const meses = evolucao.filter((e) => e.mes.startsWith(ano) && e.mes <= ate)
+    .sort((a, b) => a.mes.localeCompare(b.mes));
+  const linhas = meses.map((e) => {
+    const prevRec = itens.filter(ehReceita).reduce((s, i) => s + previstoNoMes(i, ajustesPorMes, e.mes), 0);
+    const prevDesp = itens.filter((i) => !ehReceita(i)).reduce((s, i) => s + previstoNoMes(i, ajustesPorMes, e.mes), 0);
+    return { mes: e.mes, real: Number(e.receitas) - Number(e.despesas), previsto: prevRec - prevDesp, temPrevisao: prevRec > 0 };
+  });
+  return { linhas, real: linhas.reduce((s, l) => s + l.real, 0), previsto: linhas.reduce((s, l) => s + l.previsto, 0) };
 }
 
 // ---------- conciliação (mesmas regras do conciliacao.py) ----------

@@ -10,7 +10,7 @@ const ESQUEMA = {
                                      total_parcelas: null, status: "pendente", autor: null } },
   extrato_linhas: { id: true, unicos: [["conta_id", "id_externo"]],
                     padrao: { situacao: "nova", lancamento_id: null, fatura: null, lote: null, descricao: null } },
-  orcamento: { id: true, padrao: { categoria_id: null, papel: "normal", previsto_centavos: 0, variavel: 0,
+  orcamento: { id: true, padrao: { categoria_id: null, papel: "normal", tipo: "despesa", previsto_centavos: 0, variavel: 0,
                                    dia_vencimento: null, ordem: 0, ativo: 1 } },
   orcamento_mes: { unicos: [["item_id", "mes"]] },
   ajustes: { unicos: [["chave"]] },
@@ -301,11 +301,14 @@ export function dadosDemo(hoje = L.hojeISO()) {
   const orcamento = L.ITENS_PADRAO.map(([nome, c, papel, variavel], i) => ({
     id: 500 + i, nome, categoria_id: c ? cat(c) : null, papel, variavel: variavel ? 1 : 0,
     previsto_centavos: c ? previstos[c][0] : (papel === "cartao" ? 250000 : 60000),
-    dia_vencimento: c ? previstos[c][1] : (papel === "cartao" ? 10 : null), ordem: i, ativo: 1 }));
+    dia_vencimento: c ? previstos[c][1] : (papel === "cartao" ? 10 : null), ordem: i, ativo: 1, tipo: "despesa" }));
+  orcamento.push({ id: 520, nome: "Salários", categoria_id: cat("Salário"), papel: "normal", variavel: 0, tipo: "receita",
+    previsto_centavos: 968607, dia_vencimento: 6, ordem: 20, ativo: 1 });
   return {
     contas, categorias, lancamentos, extrato_linhas, orcamento,
     regras_categoria: [{ id: 1, padrao: "IFOOD", categoria_id: cat("Alimentação") }],
-    ajustes: [{ chave: "orcamento_semeado", valor: "1" }, { chave: "dia_inicio_mes", valor: "4" }],
+    ajustes: [{ chave: "orcamento_semeado", valor: "1" }, { chave: "receitas_semeadas", valor: "1" },
+              { chave: "dia_inicio_mes", valor: "4" }],
     membros: [{ email: "demo@exemplo.com", nome: "Demonstração" }],
   };
 }
