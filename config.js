@@ -13,8 +13,8 @@ const PERFIS = {
   },
   kelly: {
     nome: "Minhas Finanças",
-    url: "COLE_AQUI_O_ENDERECO_DO_PROJETO_DELA",
-    chave: "COLE_AQUI_A_PUBLISHABLE_KEY_DELA",
+    url: "https://ouxhxlgnmouubselzgoy.supabase.co",
+    chave: "sb_publishable_ltEFez7xQhvZk3tcvrLQcA_qHPZAnJC",
     streamlit: null,
   },
 };
