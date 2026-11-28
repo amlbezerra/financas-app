@@ -13,6 +13,7 @@ const comSinal = (c) => L.brl(c, { sinal: true });
 export default {
   id: "orcamento",
   comMes: true,
+  mesesAFrente: 12,
   comBotaoLancar: true,
 
   async carregar(ctx) {
@@ -34,7 +35,7 @@ export default {
     const passado = mes < L.mesDe(L.hojeISO());
     const [ajustes, lancamentos, evolucao, ajustesAno, saldosAnt, saldosFim] = await Promise.all([
       ctx.api.ajustesOrcamento(mes), ctx.api.lancamentosDoMes(mes),
-      ctx.api.evolucao(mes, 12), ctx.api.ajustesOrcamentoPeriodo(`${ano}-01`, mes),
+      ctx.api.evolucao(mes, 12), ctx.api.ajustesOrcamentoPeriodo(`${Number(ano) - 1}-01`, `${Number(ano) + 1}-12`),
       ctx.api.saldos(L.fimDoMes(L.somarMeses(mes, -1))),
       passado ? ctx.api.saldos(L.fimDoMes(mes)) : Promise.resolve([])]);
     if (ctx.estado.mes !== mes) return;
@@ -46,12 +47,16 @@ export default {
       saldoFinal: saldosFim.length ? saldosFim.reduce((s, x) => s + Number(x.saldo_centavos), 0) : null,
       ...L.execucaoOrcamento(itens, ajustes, lancamentos, ctx.estado.categorias, ctx.estado.contas, mes, L.hojeISO()),
       acumulado: L.acumuladoAno(evolucao, itens, ajustesAno, mes),
+      comAjuste: new Set([...ajustesAno.values()].flatMap((m) => [...m.entries()].filter(([, v]) => v > 0).map(([id]) => id))),
     };
   },
 
   desenhar(ctx) {
     if (!dados || dados.mes !== ctx.estado.mes) return `<p class="vazio">Carregando…</p>`;
-    const { itens: desp, receitas: rec } = dados;
+    // Zerado neste mês mas previsto em outro: não é deste mês, então não aparece.
+    // Item que nunca teve previsão continua aparecendo, para lembrar de preencher.
+    const visivel = (i) => !(i.previsto === 0 && i.executado === 0 && (i.previstoPadrao > 0 || dados.comAjuste.has(i.id)));
+    const desp = dados.itens.filter(visivel), rec = dados.receitas.filter(visivel);
     const pode = ctx.estado.mes <= L.mesDe(L.hojeISO());
     const soma = (lista, campo) => lista.reduce((s, i) => s + i[campo], 0);
     const prevRec = soma(rec, "previsto"), prevDesp = soma(desp, "previsto");
@@ -254,7 +259,9 @@ function editar(item, ctx, tipoNovo = "despesa") {
   const receita = item ? L.ehReceita(item) : tipoNovo === "receita";
   const normal = novo || item.papel === "normal";
   const mes = ctx.estado.mes;
-  const e = { nome: item ? nomeDe(item) : "", categoria: item?.categoria_id ?? null, variavel: item?.variavel ?? false };
+  const e = { nome: item ? nomeDe(item) : "", categoria: item?.categoria_id ?? null, variavel: item?.variavel ?? false,
+             emDiante: false };
+  const nomeMesCurto = L.nomeMes(mes).split(" de ")[0];
   const html = () => `
     ${!novo ? `<div class="orc-info"><span class="pilula ${item.classe}">${esc(item.rotulo)}</span>
       <span>${L.brl(item.executado)} de ${L.brl(item.previsto)} em ${esc(L.nomeMes(mes))}</span></div>` : ""}
@@ -272,15 +279,16 @@ function editar(item, ctx, tipoNovo = "despesa") {
       : `<p class="texto-folha">${item.papel === "cartao" ? "Soma as compras do cartão que não têm item próprio."
           : "Soma os gastos da conta que não têm item próprio."}</p>`}
     <div class="linha2">
-      <div class="campo"><label for="o-prev">Previsto por mês (R$)</label>
-        <input id="o-prev" type="text" inputmode="decimal" value="${paraCampo(item?.previstoPadrao)}" placeholder="0,00"></div>
+      <div class="campo"><label for="o-prev">Previsto em ${esc(nomeMesCurto)} (R$)</label>
+        <input id="o-prev" type="text" inputmode="decimal" value="${paraCampo(item?.previsto)}" placeholder="0,00"></div>
       <div class="campo"><label for="o-dia">${receita ? "Cai dia" : "Vence dia"}</label>
         <input id="o-dia" type="text" inputmode="numeric" value="${item?.dia ?? ""}" placeholder="—" class="curto"></div>
     </div>
-    ${!novo ? `<div class="campo"><label for="o-mes">Previsto só de ${esc(L.nomeMes(mes))} (R$)</label>
-      <input id="o-mes" type="text" inputmode="decimal" value="${item.ajustadoNoMes ? paraCampo(item.previsto) : ""}"
-             placeholder="Igual aos outros meses">
-      <small class="ajuda">${receita ? "Para um mês diferente, como 13º, férias ou bônus." : "Para um mês diferente, como IPVA ou coparticipação maior."}</small></div>` : ""}
+    <div class="campo"><div class="tipo pequeno largo" role="group" aria-label="Para quais meses">
+      <button data-acao="alcance" data-valor="so" aria-pressed="${!e.emDiante}">Só em ${esc(nomeMesCurto)}</button>
+      <button data-acao="alcance" data-valor="diante" aria-pressed="${e.emDiante}">De ${esc(nomeMesCurto)} em diante</button>
+    </div>
+    <small class="ajuda">${e.emDiante ? `Vale para ${esc(nomeMesCurto)} e os próximos meses. ` : `Os outros meses não mudam. `}Os meses anteriores nunca mudam.</small></div>
     <p class="erro" id="o-erro"></p>
     <button class="salvar" data-acao="salvar">${novo ? (receita ? "Adicionar receita" : "Adicionar despesa") : "Salvar"}</button>
     ${!novo ? `<button class="secundario perigo-txt" data-acao="remover">Remover item</button>` : ""}`;
@@ -292,11 +300,10 @@ function editar(item, ctx, tipoNovo = "despesa") {
         e.nome = document.getElementById("o-nome")?.value ?? e.nome;
         e.variavel = document.getElementById("o-var")?.checked ?? e.variavel;
         e.prev = document.getElementById("o-prev").value; e.dia = document.getElementById("o-dia").value;
-        e.mes = document.getElementById("o-mes")?.value; e.catNova = document.getElementById("o-cat-nova")?.value;
+        e.catNova = document.getElementById("o-cat-nova")?.value;
       };
       const devolverCampos = () => {
         document.getElementById("o-prev").value = e.prev ?? ""; document.getElementById("o-dia").value = e.dia ?? "";
-        if (document.getElementById("o-mes")) document.getElementById("o-mes").value = e.mes ?? "";
         if (document.getElementById("o-cat-nova")) document.getElementById("o-cat-nova").value = e.catNova ?? "";
       };
       if (a === "cat" || a === "cat-nova") {
@@ -306,6 +313,7 @@ function editar(item, ctx, tipoNovo = "despesa") {
         folha.redesenhar(html()); devolverCampos();
         if (a === "cat-nova") document.getElementById("o-cat-nova").focus();
       }
+      if (a === "alcance") { guardarCampos(); e.emDiante = alvo.dataset.valor === "diante"; folha.redesenhar(html()); devolverCampos(); }
       if (a === "pagar") { fecharFolha(true); pagar(item, ctx); }
       if (a === "remover") {
         if (await confirmar({ titulo: "Remover item", texto: `Tirar <b>${esc(nomeDe(item))}</b> do orçamento? Os lançamentos continuam.${item.papel !== "normal" ? " Os gastos que ele somava deixam de aparecer no orçamento." : ""}`,
@@ -320,22 +328,24 @@ function editar(item, ctx, tipoNovo = "despesa") {
         const erro = (t) => { document.getElementById("o-erro").textContent = t; };
         const prev = e.prev.trim() ? L.centavosDeTexto(e.prev) : 0;
         const dia = e.dia.trim() ? Number(e.dia) : null;
-        const doMes = e.mes?.trim() ? L.centavosDeTexto(e.mes) : null;
-        const doMesFinal = doMes === prev ? null : doMes;   // igual ao padrão: sem ajuste
         if (Number.isNaN(prev) || prev < 0) return erro("Previsto inválido. Use, por exemplo, 1.200,00.");
         if (dia !== null && !(Number.isInteger(dia) && dia >= 1 && dia <= 31)) return erro("O dia vai de 1 a 31.");
-        if (Number.isNaN(doMes)) return erro("Previsto do mês inválido.");
         if (normal && e.categoria == null) return erro("Escolha a categoria que alimenta este item.");
+        const repetido = [...dados.itens, ...dados.receitas].find((i) => i.id !== item?.id && i.papel === "normal"
+          && i.categoria_id === e.categoria && L.ehReceita(i) === receita);
+        if (repetido) {
+          return erro(`A categoria ${ctx.estado.categorias.get(e.categoria)?.nome ?? ""} já alimenta o item ${nomeDe(repetido)}. Use uma categoria própria (toque em + Nova), senão o mesmo gasto conta duas vezes.`);
+        }
         alvo.disabled = true;
         try {
           let catId = e.categoria;
           if (catId === "nova") { catId = (await ctx.api.criarCategoria(e.catNova ?? "")).id; await ctx.recarregarCadastros(); }
           const nome = NOME_AUTO[item?.papel] ?? (e.nome.trim() || ctx.estado.categorias.get(catId)?.nome || "Item");
-          await ctx.api.salvarItem({ id: item?.id, papel: item?.papel ?? "normal", nome, categoria_id: catId,
-            variavel: receita ? false : e.variavel, previsto_centavos: prev, dia_vencimento: dia,
-            tipo: receita ? "receita" : "despesa" });
-          if (!novo && doMesFinal !== (item.ajustadoNoMes ? item.previsto : null)) {
-            await ctx.api.salvarPrevistoMes(item.id, mes, doMesFinal);
+          const salvo = await ctx.api.salvarItem({ id: item?.id, papel: item?.papel ?? "normal", nome, categoria_id: catId,
+            variavel: receita ? false : e.variavel, dia_vencimento: dia, tipo: receita ? "receita" : "despesa" });
+          const alvoItem = novo ? salvo : item;
+          if (novo || prev !== item.previsto || e.emDiante) {
+            await ctx.api.definirPrevisto(alvoItem, mes, prev, e.emDiante);
           }
           fecharFolha();
           aviso(novo ? "Item adicionado." : "Orçamento salvo.");

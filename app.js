@@ -65,7 +65,7 @@ function atualizarBadge() {
 function cabecalho(tela) {
   if (tela.comMes) {
     const nome = L.nomeMes(estado.mes);
-    const bloqueado = estado.mes >= L.somarMeses(L.mesDe(L.hojeISO()), 1);
+    const bloqueado = estado.mes >= L.somarMeses(L.mesDe(L.hojeISO()), tela.mesesAFrente ?? 1);
     return `<div class="mes">
       <button class="seta" data-acao="mes-ant" aria-label="Mês anterior">‹</button>
       <h1>${esc(nome.charAt(0).toUpperCase() + nome.slice(1))}</h1>
@@ -113,6 +113,8 @@ async function carregar() {
 function irPara() {
   const id = location.hash.slice(1) || "inicio";
   telaId = TELAS[id] ? id : "inicio";
+  const limite = L.somarMeses(L.mesDe(L.hojeISO()), TELAS[telaId].mesesAFrente ?? 1);
+  if (TELAS[telaId].comMes && estado.mes > limite) estado.mes = limite;
   fecharFolha(true);
   window.scrollTo(0, 0);
   carregar();

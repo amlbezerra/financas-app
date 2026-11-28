@@ -244,15 +244,40 @@ export function criarApi(sb) {
       return new Map(r.map((x) => [x.item_id, x.valor_centavos]));
     },
     async salvarItem(item) {
-      const dados = { nome: item.nome, previsto_centavos: item.previsto_centavos,
-        dia_vencimento: item.dia_vencimento || null };
+      const dados = { nome: item.nome, dia_vencimento: item.dia_vencimento || null };
+      if (item.previsto_centavos !== undefined) dados.previsto_centavos = item.previsto_centavos;
       if (item.papel === "normal" || !item.id) {
         Object.assign(dados, { categoria_id: item.categoria_id, variavel: item.variavel ? 1 : 0 });
       }
       if (item.id) return ok(await sb.from("orcamento").update(dados).eq("id", item.id));
       const max = ok(await sb.from("orcamento").select("ordem").order("ordem", { ascending: false }).limit(1));
       if (item.tipo === "receita") dados.tipo = "receita";
-      return ok(await sb.from("orcamento").insert({ ...dados, papel: "normal", ordem: (max[0]?.ordem ?? 0) + 1 }));
+      return ok(await sb.from("orcamento").insert({ previsto_centavos: 0, ...dados, papel: "normal",
+        ordem: (max[0]?.ordem ?? 0) + 1 }).select("id, previsto_centavos").single());
+    },
+    /**
+     * Define o previsto de um item a partir de um mês, sem mexer nos meses anteriores.
+     * emDiante = false: vale só para `mes`. emDiante = true: vale para `mes` e os seguintes
+     * (os meses anteriores ficam com o valor que tinham).
+     */
+    async definirPrevisto(item, mes, centavos, emDiante) {
+      const padrao = item.previsto_centavos ?? 0;
+      if (!emDiante) return api.salvarPrevistoMes(item.id, mes, centavos === padrao ? null : centavos);
+      if (centavos !== padrao) {
+        const r = ok(await sb.from("lancamentos").select("data").order("data").limit(1));
+        const ini = r[0]?.data.slice(0, 7);
+        if (ini && ini < mes) {
+          const ja = new Set(ok(await sb.from("orcamento_mes").select("mes").eq("item_id", item.id)
+            .gte("mes", ini).lt("mes", mes)).map((x) => x.mes));
+          const congelar = [];
+          for (let m = ini; m < mes; m = L.somarMeses(m, 1)) {
+            if (!ja.has(m)) congelar.push({ item_id: item.id, mes: m, valor_centavos: padrao });
+          }
+          if (congelar.length) ok(await sb.from("orcamento_mes").insert(congelar));
+        }
+        ok(await sb.from("orcamento").update({ previsto_centavos: centavos }).eq("id", item.id));
+      }
+      return api.salvarPrevistoMes(item.id, mes, null);
     },
     removerItem: async (id) => ok(await sb.from("orcamento").update({ ativo: 0 }).eq("id", id)),
     async salvarPrevistoMes(itemId, mes, centavos) {
