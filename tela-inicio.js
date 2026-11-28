@@ -29,10 +29,16 @@ export default {
     const d = dados;
     const r = L.resumoMes(d.lancamentos, ctx.estado.categorias);
     const soma = (lista) => lista.reduce((s, x) => s + Number(x.saldo_centavos), 0);
+    // Começou + sobrou deveria dar o saldo; a diferença é o que já foi contado mas ainda não passou
+    // pelo banco (lançamentos a confirmar, compras no cartão ainda não pagas)
+    const esperado = soma(d.saldoIni) + r.resultado;
+    const fora = esperado - soma(d.saldoFim);
     const topo = d.saldoFim.length
       ? `<div class="hero-rotulo">Saldo nas contas</div>
          <div class="hero-valor">${L.brl(soma(d.saldoFim))}</div>
-         <div class="hero-sub">O mês começou com ${L.brl(soma(d.saldoIni))}</div>`
+         <div class="hero-sub">O mês começou com ${L.brl(soma(d.saldoIni))}</div>
+         ${fora ? `<div class="hero-ajuste">${fora < 0 ? `${L.brl(-fora)} já contados ainda não passaram pelo banco (a confirmar ou no cartão).`
+             : `${L.brl(fora)} entraram no banco sem estar nas contas do mês.`} Considerando isso, ficam <b>${L.brl(esperado)}</b>.</div>` : ""}`
       : `<div class="hero-rotulo">Resultado do mês</div>
          <div class="hero-valor">${L.brl(r.resultado)}</div>
          <div class="hero-sub">O saldo aparece depois de importar um extrato da conta</div>`;

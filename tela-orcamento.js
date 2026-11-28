@@ -31,15 +31,19 @@ export default {
       semeado = true;
     }
     const ano = mes.slice(0, 4);
-    const [ajustes, lancamentos, evolucao, ajustesAno, saldosAnt] = await Promise.all([
+    const passado = mes < L.mesDe(L.hojeISO());
+    const [ajustes, lancamentos, evolucao, ajustesAno, saldosAnt, saldosFim] = await Promise.all([
       ctx.api.ajustesOrcamento(mes), ctx.api.lancamentosDoMes(mes),
       ctx.api.evolucao(mes, 12), ctx.api.ajustesOrcamentoPeriodo(`${ano}-01`, mes),
-      ctx.api.saldos(L.fimDoMes(L.somarMeses(mes, -1)))]);
+      ctx.api.saldos(L.fimDoMes(L.somarMeses(mes, -1))),
+      passado ? ctx.api.saldos(L.fimDoMes(mes)) : Promise.resolve([])]);
     if (ctx.estado.mes !== mes) return;
     dados = {
       mes, semReceitas: itens.length > 0 && !("tipo" in itens[0]),
       // saldo das contas no fim do mês anterior (o que "veio" para este mês)
       saldoAnterior: saldosAnt.length ? saldosAnt.reduce((s, x) => s + Number(x.saldo_centavos), 0) : null,
+      // mês fechado: o saldo real do banco no último dia (é o que "vem" para o mês seguinte)
+      saldoFinal: saldosFim.length ? saldosFim.reduce((s, x) => s + Number(x.saldo_centavos), 0) : null,
       ...L.execucaoOrcamento(itens, ajustes, lancamentos, ctx.estado.categorias, ctx.estado.contas, mes, L.hojeISO()),
       acumulado: L.acumuladoAno(evolucao, itens, ajustesAno, mes),
     };
@@ -57,34 +61,43 @@ export default {
 
     const ant = dados.saldoAnterior;
     const nomeAnt = L.nomeMes(L.somarMeses(ctx.estado.mes, -1)).split(" de ")[0];
-    const base = ant ?? 0;
-    const rotulo = prevRec ? (ant != null ? "Deve terminar o mês com" : "Deve sobrar no mês")
-      : ant != null ? (mesAtual ? "Disponível agora" : "Terminou o mês com") : "Sobra do mês";
-    const valor = base + (prevRec ? sobraPrevista : sobraReal);
-    const sub = prevRec
-      ? `${ant != null ? `Veio de ${nomeAnt} ${L.brl(ant)} + ` : ""}receitas previstas ${L.brl(prevRec)} − despesas previstas ${L.brl(prevDesp)}`
-      : `Cadastre as receitas previstas para ver como o mês deve terminar`;
+    const passado = ctx.estado.mes < L.mesDe(L.hojeISO());
+    // Projeção parte do que já aconteceu: o que falta entrar e o que falta sair, item a item
+    const aReceber = rec.reduce((s, i) => s + Math.max(i.previsto - i.executado, 0), 0);
+    const porSair = desp.reduce((s, i) => s + Math.max(i.previsto - i.executado, 0), 0);
+    const agora = (ant ?? 0) + sobraReal;                 // disponível (ou resultado, sem saldo)
+    const temPlano = prevRec > 0 || prevDesp > 0;
+    const fechado = passado && dados.saldoFinal != null ? dados.saldoFinal : agora;
+    const valor = passado ? fechado : !temPlano ? agora : agora + aReceber - porSair;
+    const rotulo = passado ? (ant != null ? "Terminou o mês com" : "Resultado do mês")
+      : !temPlano ? (ant != null ? "Disponível agora" : "Sobra até agora")
+      : ant != null ? "Deve terminar o mês com" : "Deve sobrar no mês";
+    const sub = passado || !temPlano
+      ? (prevRec ? "" : "Cadastre as receitas previstas para ver como o mês deve terminar")
+      : `${ant != null ? "Disponível agora" : "Resultado até agora"} ${L.brl(agora)} + a receber ${L.brl(aReceber)} − ainda por sair ${L.brl(porSair)}`;
     const celula = (r, v, neg = false) => `<div><span>${r}</span><b class="${neg ? "neg" : ""}">${v}</b></div>`;
     const grade = ant != null
       ? `<div class="hero-grade quatro">
           ${celula(`Veio de ${nomeAnt}`, L.brl(ant), ant < 0)}
           ${celula("Entrou", L.brl(dados.real.receitas))}
           ${celula("Saiu", L.brl(dados.real.despesas))}
-          ${celula(mesAtual ? "Disponível agora" : "Terminou com", L.brl(ant + sobraReal), ant + sobraReal < 0)}
+          ${celula(passado ? "Terminou com" : "Disponível agora", L.brl(passado ? fechado : agora), (passado ? fechado : agora) < 0)}
           ${celula("Resultado do mês", comSinal(sobraReal), sobraReal < 0)}
         </div>`
       : `<div class="hero-grade">
           ${celula("Entrou", L.brl(dados.real.receitas))}
           ${celula("Saiu", L.brl(dados.real.despesas))}
-          ${celula(mesAtual ? "Sobra até agora" : "Sobrou", comSinal(sobraReal), sobraReal < 0)}
+          ${celula(passado ? "Sobrou" : "Sobra até agora", comSinal(sobraReal), sobraReal < 0)}
         </div>`;
+    const plano = temPlano && !passado ? `<div class="hero-plano">Pelo orçamento: receitas ${L.brl(prevRec)} − despesas ${L.brl(prevDesp)} = <b>${comSinal(sobraPrevista)}</b> no mês</div>` : "";
 
     return `
       <div class="hero sobra">
         <div class="hero-rotulo">${rotulo}</div>
         <div class="hero-valor ${valor < 0 ? "neg" : ""}">${ant == null ? comSinal(valor) : L.brl(valor)}</div>
-        <div class="hero-sub">${sub}</div>
+        ${sub ? `<div class="hero-sub">${sub}</div>` : ""}
         ${grade}
+        ${plano}
       </div>
       ${dados.semReceitas ? `<div class="aviso"><i></i>Para prever receitas, rode no Supabase o comando que te passei</div>` : ""}
 
