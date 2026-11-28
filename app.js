@@ -1,6 +1,6 @@
 // Estrutura do app: login, barra de abas, navegação entre telas e dados compartilhados.
 import * as L from "./logica.js";
-import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
+import { ICONE, NOME_APP, SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 import { criarApi } from "./dados.js";
 import { abrirLancamento } from "./lancar.js";
 import { abrirDetalhe } from "./detalhe.js";
@@ -125,8 +125,8 @@ function telaLogin(mensagem = "") {
   document.getElementById("toast").classList.remove("visivel");
   app.innerHTML = `
     <form class="entrada" id="login">
-      <img src="icons/icon-192.png" alt="">
-      <h1>Finanças da Casa</h1>
+      <img src="${ICONE}" alt="">
+      <h1>${esc(NOME_APP)}</h1>
       <p>Entre com seu e-mail e senha.</p>
       <div class="campo"><label for="l-email">E-mail</label>
         <input id="l-email" type="email" autocomplete="username" required value="${esc(lembrar("email") || "")}"></div>
@@ -152,7 +152,7 @@ function telaLogin(mensagem = "") {
 }
 
 function telaSimples(titulo, texto, comSair = false) {
-  app.innerHTML = `<div class="entrada"><img src="icons/icon-192.png" alt="">
+  app.innerHTML = `<div class="entrada"><img src="${ICONE}" alt="">
     <h1>${esc(titulo)}</h1><p>${texto}</p>
     ${comSair ? `<button class="salvar" data-acao="sair">Sair</button>` : ""}</div>`;
 }
@@ -230,8 +230,9 @@ document.addEventListener("visibilitychange", () => {
 
 // ---------------------------------------------------------------- início
 async function iniciar() {
+  document.title = NOME_APP;
   if ("serviceWorker" in navigator && location.protocol === "https:") {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.serviceWorker.register(new URL("sw.js", import.meta.url)).catch(() => {});
   }
   try {
     if (new URLSearchParams(location.search).has("demo")) {

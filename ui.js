@@ -1,17 +1,18 @@
 // Peças de tela compartilhadas: texto seguro, avisos, folhas que sobem de baixo, memória local.
 import * as L from "./logica.js";
+import { PREFIXO } from "./config.js";
 
 export const esc = (t) => String(t ?? "").replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 export function guardar(chave, valor) {
-  try { localStorage.setItem("fc:" + chave, JSON.stringify(valor)); } catch { /* sem espaço ou bloqueado */ }
+  try { localStorage.setItem(PREFIXO + chave, JSON.stringify(valor)); } catch { /* sem espaço ou bloqueado */ }
 }
 export function lembrar(chave) {
-  try { return JSON.parse(localStorage.getItem("fc:" + chave)); } catch { return null; }
+  try { return JSON.parse(localStorage.getItem(PREFIXO + chave)); } catch { return null; }
 }
 export function esquecer(prefixo) {
-  try { Object.keys(localStorage).filter((k) => k.startsWith("fc:" + prefixo)).forEach((k) => localStorage.removeItem(k)); }
+  try { Object.keys(localStorage).filter((k) => k.startsWith(PREFIXO + prefixo)).forEach((k) => localStorage.removeItem(k)); }
   catch { /* ok */ }
 }
 
