@@ -14,8 +14,9 @@ export default {
     const cache = lembrar("inicio:" + mes);
     if (cache && (!dados || dados.mes !== mes)) { dados = cache; ctx.redesenhar(); }
     else if (dados?.mes !== mes) { dados = null; ctx.redesenhar(); }
-    const hoje = L.hojeISO();
-    const fim = L.fimDoMes(mes) < hoje ? L.fimDoMes(mes) : hoje;
+    // Saldo até o fim do mês: só entra o que já veio do extrato (confirmado), inclusive compras
+    // que o banco registrou com data de dia útil seguinte
+    const fim = L.fimDoMes(mes);
     const [lancamentos, saldoFim, saldoIni, evolucao, futuras] = await Promise.all([
       ctx.api.lancamentosDoMes(mes), ctx.api.saldos(fim), ctx.api.saldos(L.fimDoMes(L.somarMeses(mes, -1))),
       ctx.api.evolucao(mes), ctx.api.faturasFuturas(mes)]);

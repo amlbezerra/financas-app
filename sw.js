@@ -1,5 +1,5 @@
 // Guarda os arquivos do app para abrir rápido. Os dados sempre vêm do Supabase.
-const VERSAO = "financas-v7";
+const VERSAO = "financas-v8";
 const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "logica.js", "config.js", "dados.js", "ui.js", "lancar.js", "detalhe.js",
   "leitura.js", "tela-inicio.js", "tela-gastos.js", "tela-orcamento.js", "tela-revisar.js", "tela-mais.js",
   "tela-importar.js", "tela-config.js",
