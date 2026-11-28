@@ -160,3 +160,135 @@ export function icone(nome) {
   const n = (nome ?? "").toLowerCase();
   return ICONES.find(([chave]) => n.includes(chave))?.[1] ?? "🏷️";
 }
+
+// ---------- período de "Meus gastos" (mês que começa num dia escolhido) ----------
+export function somarDias(iso, n) {
+  const [a, m, d] = iso.split("-").map(Number);
+  return hojeISO(new Date(a, m - 1, d + n));
+}
+
+/** Início e fim do ciclo que contém `iso`, com o mês começando no dia `diaInicio`. */
+export function periodoDe(iso, diaInicio) {
+  let [a, m, d] = iso.split("-").map(Number);
+  if (d < diaInicio) [a, m] = m === 1 ? [a - 1, 12] : [a, m - 1];
+  const ini = `${a}-${dois(m)}-${dois(diaInicio)}`;
+  const [a2, m2] = m === 12 ? [a + 1, 1] : [a, m + 1];
+  return [ini, somarDias(`${a2}-${dois(m2)}-${dois(diaInicio)}`, -1)];
+}
+
+export function rotuloPeriodo([ini, fim]) {
+  const r = (iso) => { const [, m, d] = iso.split("-").map(Number); return `${dois(d)}/${MESES_CURTOS[m - 1]}`; };
+  return `${r(ini)} a ${r(fim)}`;
+}
+
+// ---------- orçamento (mesmas regras do orcamento.py) ----------
+/** Rótulo, classe e detalhe de um item. Valores em centavos. */
+export function statusItem(it, mes, hoje) {
+  const prev = it.previsto, exe = it.executado;
+  const tol = Math.max(100, Math.round(prev * 0.01));
+  const mesHoje = mesDe(hoje), diaHoje = Number(hoje.slice(8, 10));
+  const dif = exe - prev;
+
+  if (it.variavel) {
+    if (prev === 0 && exe === 0) return ["Defina o previsto", "neutro", ""];
+    if (exe === 0) return ["Sem gastos", "neutro", ""];
+    if (prev && dif > tol) return ["Passou do previsto", "acima", `${brl(dif)} acima`];
+    return ["Dentro do previsto", "ok", prev ? `restam ${brl(-dif)}` : ""];
+  }
+  if (exe > 0) {
+    if (prev && dif > tol) return ["Pago", "pago", `${brl(dif)} acima do previsto`];
+    if (prev && -dif > tol) return ["Pago", "pago", `${brl(-dif)} abaixo do previsto`];
+    return ["Pago", "pago", ""];
+  }
+  if (prev === 0) return ["Defina o previsto", "neutro", ""];
+  const dia = it.dia;
+  if (mes < mesHoje) return ["Não paga", "atrasada", ""];
+  if (mes > mesHoje || !dia) return ["A pagar", "apagar", dia ? `vence dia ${dia}` : ""];
+  if (diaHoje > dia) return ["Atrasada", "atrasada", `venceu dia ${dia}`];
+  const faltam = dia - diaHoje;
+  if (faltam <= 5) return ["Vence logo", "vence", faltam === 0 ? "vence hoje" : `vence em ${faltam} dia(s)`];
+  return ["A pagar", "apagar", `vence dia ${dia}`];
+}
+
+/**
+ * Previsto x executado de cada item. Cada despesa cai em um só item:
+ * na categoria dela, se tiver item; senão em "Cartão de crédito" ou "Outras despesas".
+ */
+export function execucaoOrcamento(itens, ajustesMes, lancamentos, categorias, contas, mes, hoje) {
+  const tipoConta = new Map(contas.map((c) => [c.id, c.tipo]));
+  const lanc = lancamentos.filter((l) => !categorias.get(l.categoria_id)?.transferencia);
+  const orcadas = new Set(itens.filter((i) => i.papel === "normal" && i.categoria_id != null)
+    .map((i) => i.categoria_id));
+  const semItem = lanc.filter((l) => !orcadas.has(l.categoria_id) && l.valor_centavos < 0);
+  const faturaTotal = -lanc.filter((l) => tipoConta.get(l.conta_id) === "cartao" && l.valor_centavos < 0)
+    .reduce((s, l) => s + l.valor_centavos, 0) || 0;
+
+  const resultado = itens.map((it) => {
+    let v;
+    if (it.papel === "normal") {
+      v = -lanc.filter((l) => l.categoria_id === it.categoria_id).reduce((s, l) => s + l.valor_centavos, 0);
+    } else {
+      const tipo = it.papel === "cartao" ? "cartao" : "corrente";
+      v = -semItem.filter((l) => tipoConta.get(l.conta_id) === tipo).reduce((s, l) => s + l.valor_centavos, 0);
+    }
+    v = v || 0;
+    const item = {
+      ...it, variavel: Boolean(it.variavel), dia: it.dia_vencimento ?? null,
+      previsto: ajustesMes.get(it.id) ?? it.previsto_centavos, executado: Math.max(v, 0),
+      previstoPadrao: it.previsto_centavos, ajustadoNoMes: ajustesMes.has(it.id),
+    };
+    [item.rotulo, item.classe, item.detalhe] = statusItem(item, mes, hoje);
+    return item;
+  });
+  return { itens: resultado, faturaTotal };
+}
+
+// ---------- conciliação (mesmas regras do conciliacao.py) ----------
+export const TOLERANCIA_DIAS = 3;
+
+/** Pendentes compatíveis: mesma conta e valor; cartão pela fatura, conta pela data (± dias). */
+export function candidatosDe(linha, pendentes, tolerancia = TOLERANCIA_DIAS) {
+  const ini = somarDias(linha.data, -tolerancia), fim = somarDias(linha.data, tolerancia);
+  return pendentes.filter((p) => p.conta_id === linha.conta_id && p.valor_centavos === linha.valor_centavos
+    && (linha.fatura ? p.fatura === linha.fatura : p.data >= ini && p.data <= fim)).map((p) => p.id);
+}
+
+/** Decide o destino de cada linha: vincular (par único nos dois sentidos), revisão ou lançamento novo. */
+export function planejarConciliacao(linhas, pendentes, tolerancia = TOLERANCIA_DIAS) {
+  const cands = new Map(linhas.map((l) => [l.id, candidatosDe(l, pendentes, tolerancia)]));
+  const porCand = new Map();
+  for (const [linhaId, ids] of cands) for (const c of ids) porCand.set(c, (porCand.get(c) ?? 0) + 1);
+  return linhas.map((linha) => {
+    const ids = cands.get(linha.id);
+    if (ids.length === 1 && porCand.get(ids[0]) === 1) return { linha, acao: "vincular", lancamentoId: ids[0] };
+    if (ids.length) return { linha, acao: "revisao", candidatos: ids };
+    return { linha, acao: "novo" };
+  });
+}
+
+/** Categoria sugerida pela regra de texto mais específica (maior padrão contido na descrição). */
+export function sugerirCategoria(descricao, regras) {
+  const d = (descricao ?? "").toUpperCase();
+  const r = regras.filter((x) => d.includes(x.padrao.toUpperCase()))
+    .sort((a, b) => b.padrao.length - a.padrao.length)[0];
+  return r ? r.categoria_id : null;
+}
+
+/** Sugestão de texto para uma regra: palavras da descrição sem números, datas e horas. */
+export function padraoSugerido(descricao) {
+  return (descricao ?? "").toUpperCase().split(/\s+/)
+    .filter((p) => p && !/\d/.test(p) && !["COM", "DE", "DA", "DO", "E"].includes(p))
+    .slice(0, 4).join(" ").replace(/[*\-–]+$/, "").trim();
+}
+
+export const ITENS_PADRAO = [
+  ["Apartamento", "Apartamento", "normal", false],
+  ["Veículo", "Veículo", "normal", false],
+  ["Claro (internet, celular e TV)", "Claro", "normal", false],
+  ["Plano de saúde", "Plano de saúde", "normal", false],
+  ["Advogado (superendividamento)", "Advogado (superendividamento)", "normal", false],
+  ["Advogado (ação contra bets)", "Advogado (ação contra bets)", "normal", false],
+  ["Combustível", "Combustível", "normal", true],
+  ["Cartão de crédito", null, "cartao", true],
+  ["Outras despesas", null, "outros", true],
+];
