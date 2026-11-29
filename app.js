@@ -179,6 +179,18 @@ async function entrar() {
   }
   guardar("nome", estado.nome);
   irPara();
+  corrigirFaturas();
+}
+
+/** Pagamento da fatura anterior que entrou como receita no cartão vira transferência. */
+async function corrigirFaturas() {
+  try {
+    const n = await api.corrigirPagamentosFatura();
+    if (!n) return;
+    await recarregarCadastros();
+    aviso(n === 1 ? "1 pagamento de fatura foi tirado das entradas." : `${n} pagamentos de fatura foram tirados das entradas.`);
+    carregar();
+  } catch (e) { console.error(e); }
 }
 
 async function sair() {

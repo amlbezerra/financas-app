@@ -297,10 +297,52 @@ export function criarApi(sb) {
     ok(await sb.from("lancamentos").update({ status: "confirmado" }).eq("id", lancamentoId));
     ok(await sb.from("extrato_linhas").update({ situacao: "conciliada", lancamento_id: lancamentoId }).eq("id", linhaId));
   }
+  let catFatura = null, tiposConta = null;
+  /** Id da categoria "Pagamento de fatura" (criada e marcada como transferência se faltar). */
+  async function categoriaFatura() {
+    if (catFatura) return catFatura;
+    const c = await api.criarCategoria("Pagamento de fatura");
+    if (!c.transferencia) ok(await sb.from("categorias").update({ transferencia: 1 }).eq("id", c.id));
+    return (catFatura = c.id);
+  }
+  async function tipoDaConta(id) {
+    if (!tiposConta) tiposConta = new Map((await api.contas()).map((c) => [c.id, c.tipo]));
+    return tiposConta.get(id);
+  }
+  async function categoriaDaLinha(linha, regras) {
+    if (L.ehPagamentoFatura(linha.descricao, linha.valor_centavos, await tipoDaConta(linha.conta_id))) {
+      return categoriaFatura();
+    }
+    return L.sugerirCategoria(linha.descricao, regras);
+  }
+  /** Acerta lançamentos já importados: pagamento de fatura que entrou como receita ou sem categoria. */
+  api.corrigirPagamentosFatura = async () => {
+    tiposConta = null;
+    const contas = await api.contas();
+    const tipo = new Map(contas.map((c) => [c.id, c.tipo]));
+    const transf = new Set((await api.categorias()).filter((c) => c.transferencia).map((c) => c.id));
+    const cartoes = contas.filter((c) => c.tipo === "cartao").map((c) => c.id);
+    const ids = [];
+    if (cartoes.length) {
+      const r = ok(await sb.from("lancamentos").select("id, descricao, valor_centavos, conta_id, categoria_id")
+        .in("conta_id", cartoes).gt("valor_centavos", 0));
+      for (const l of r) if (!transf.has(l.categoria_id) && L.ehPagamentoFatura(l.descricao, l.valor_centavos, "cartao")) ids.push(l.id);
+    }
+    const r2 = ok(await sb.from("lancamentos").select("id, descricao, valor_centavos, conta_id")
+      .is("categoria_id", null).eq("origem", "importado").lt("valor_centavos", 0));
+    for (const l of r2) if (tipo.get(l.conta_id) !== "cartao" && L.ehPagamentoFatura(l.descricao, l.valor_centavos, tipo.get(l.conta_id))) ids.push(l.id);
+    if (!ids.length) return 0;
+    const cat = await categoriaFatura();
+    for (let i = 0; i < ids.length; i += LOTE) {
+      ok(await sb.from("lancamentos").update({ categoria_id: cat }).in("id", ids.slice(i, i + LOTE)));
+    }
+    return ids.length;
+  };
+
   async function incluirComoNovo(linha, regras) {
     const novo = ok(await sb.from("lancamentos").insert({
       data: linha.data, valor_centavos: linha.valor_centavos, conta_id: linha.conta_id,
-      categoria_id: L.sugerirCategoria(linha.descricao, regras), descricao: linha.descricao,
+      categoria_id: await categoriaDaLinha(linha, regras), descricao: linha.descricao,
       fatura: linha.fatura, status: "confirmado", origem: "importado",
     }).select("id").single());
     ok(await sb.from("extrato_linhas").update({ situacao: "incluida", lancamento_id: novo.id }).eq("id", linha.id));

@@ -334,6 +334,18 @@ export function sugerirCategoria(descricao, regras) {
   return r ? r.categoria_id : null;
 }
 
+/**
+ * Pagamento de fatura reconhecido pela descrição: no cartão é o crédito "pagamento recebido"
+ * da fatura anterior; na conta corrente é o débito que paga o cartão. Os dois são transferência.
+ */
+export function ehPagamentoFatura(descricao, valor, tipoConta) {
+  const d = (descricao ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  if (tipoConta === "cartao") {
+    return valor > 0 && /\b(PAGAMENTO|PAGTO|PGTO|PAG)\b/.test(d) && !/ESTORNO|CASHBACK|REEMBOLSO/.test(d);
+  }
+  return valor < 0 && /FATURA|CART(AO)?\.? ?(DE )?CRED|(PGTO|PAGTO|PAGAMENTO) (DE )?CART|OUROCARD/.test(d);
+}
+
 /** Sugestão de texto para uma regra: palavras da descrição sem números, datas e horas. */
 export function padraoSugerido(descricao) {
   return (descricao ?? "").toUpperCase().split(/\s+/)
