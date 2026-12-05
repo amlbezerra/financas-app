@@ -154,7 +154,7 @@ const ICONES = [["apart", "🏠"], ["aluguel", "🏠"], ["casa", "🏠"], ["cond
   ["educa", "📚"], ["escola", "📚"], ["pet", "🐾"], ["salár", "💰"], ["salar", "💰"],
   ["tarifa", "🏦"], ["imposto", "🧾"], ["cartão", "💳"], ["fatura", "💳"],
   ["presente", "🎁"], ["viag", "✈️"], ["roupa", "👕"], ["pessoa", "👤"],
-  ["sem categoria", "❔"]];
+  ["invest", "📈"], ["sem categoria", "❔"]];
 
 export function icone(nome) {
   const n = (nome ?? "").toLowerCase();
@@ -344,6 +344,38 @@ export function ehPagamentoFatura(descricao, valor, tipoConta) {
     return valor > 0 && /\b(PAGAMENTO|PAGTO|PGTO|PAG)\b/.test(d) && !/ESTORNO|CASHBACK|REEMBOLSO/.test(d);
   }
   return valor < 0 && /FATURA|CART(AO)?\.? ?(DE )?CRED|(PGTO|PAGTO|PAGAMENTO) (DE )?CART|OUROCARD/.test(d);
+}
+
+/** Aplicação ou resgate de investimento na conta corrente, reconhecido pela descrição. */
+export function ehInvestimento(descricao, tipoConta) {
+  if (tipoConta === "cartao") return false;
+  const d = (descricao ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  return /TESOURO|APLICACAO|\bAPLIC\b|RESGATE|\bCDB\b|\bLCI\b|\bLCA\b|POUPANCA|RENDE FACIL|INVESTIMENTO|FUNDO DE INV/.test(d);
+}
+
+/**
+ * Resumo das posições de investimento: a última posição por ativo, os totais e o rendimento do
+ * período do último relatório (saldo final − saldo inicial − entradas + saídas).
+ */
+export function resumoInvestimentos(posicoes) {
+  if (!posicoes.length) return null;
+  const datas = [...new Set(posicoes.map((p) => p.data))].sort();
+  const data = datas[datas.length - 1];
+  const ativos = posicoes.filter((p) => p.data === data).sort((a, b) => b.bruto_centavos - a.bruto_centavos);
+  const soma = (lista, campo) => lista.reduce((s, p) => s + (Number(p[campo]) || 0), 0);
+  const comPeriodo = ativos.filter((p) => p.bruto_inicio_centavos != null);
+  const historico = datas.map((d) => {
+    const doDia = posicoes.filter((p) => p.data === d);
+    return { data: d, bruto: soma(doDia, "bruto_centavos"), liquido: soma(doDia, "liquido_centavos") };
+  }).reverse();
+  return {
+    data, ativos, historico,
+    bruto: soma(ativos, "bruto_centavos"), liquido: soma(ativos, "liquido_centavos"),
+    inicio: comPeriodo[0]?.inicio ?? null,
+    rendimento: comPeriodo.length ? soma(comPeriodo, "bruto_centavos") - soma(comPeriodo, "bruto_inicio_centavos")
+      - soma(comPeriodo, "entradas_centavos") + soma(comPeriodo, "saidas_centavos") : null,
+    entradas: comPeriodo.length ? soma(comPeriodo, "entradas_centavos") : null,
+  };
 }
 
 /** Sugestão de texto para uma regra: palavras da descrição sem números, datas e horas. */

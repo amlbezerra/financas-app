@@ -309,12 +309,66 @@ export function criarApi(sb) {
     if (!tiposConta) tiposConta = new Map((await api.contas()).map((c) => [c.id, c.tipo]));
     return tiposConta.get(id);
   }
-  async function categoriaDaLinha(linha, regras) {
-    if (L.ehPagamentoFatura(linha.descricao, linha.valor_centavos, await tipoDaConta(linha.conta_id))) {
-      return categoriaFatura();
-    }
-    return L.sugerirCategoria(linha.descricao, regras);
+  let catInvest = null;
+  /** Id da categoria "Investimento" (criada se faltar). */
+  async function categoriaInvestimento() {
+    return catInvest ?? (catInvest = (await api.criarCategoria("Investimento")).id);
   }
+  async function categoriaDaLinha(linha, regras) {
+    const tipo = await tipoDaConta(linha.conta_id);
+    if (L.ehPagamentoFatura(linha.descricao, linha.valor_centavos, tipo)) return categoriaFatura();
+    const pelaRegra = L.sugerirCategoria(linha.descricao, regras);
+    if (pelaRegra == null && L.ehInvestimento(linha.descricao, tipo)) return categoriaInvestimento();
+    return pelaRegra;
+  }
+  /** Aplicações e resgates já importados, ainda sem categoria, vão para "Investimento". */
+  api.corrigirInvestimentos = async () => {
+    const tipo = new Map((await api.contas()).map((c) => [c.id, c.tipo]));
+    const r = ok(await sb.from("lancamentos").select("id, descricao, conta_id")
+      .is("categoria_id", null).eq("origem", "importado"));
+    const ids = r.filter((l) => L.ehInvestimento(l.descricao, tipo.get(l.conta_id))).map((l) => l.id);
+    if (!ids.length) return 0;
+    const cat = await categoriaInvestimento();
+    for (let i = 0; i < ids.length; i += LOTE) {
+      ok(await sb.from("lancamentos").update({ categoria_id: cat }).in("id", ids.slice(i, i + LOTE)));
+    }
+    return ids.length;
+  };
+  /** Item "Investir" no orçamento, uma vez. */
+  api.semearInvestimento = async () => {
+    if (await api.lerAjuste("investimento_semeado")) return false;
+    const cat = await categoriaInvestimento();
+    const existe = ok(await sb.from("orcamento").select("id").eq("categoria_id", cat).eq("ativo", 1));
+    if (!existe.length) {
+      ok(await sb.from("orcamento").insert({ nome: "Investir", categoria_id: cat, papel: "normal", variavel: 1, ordem: 90 }));
+    }
+    await api.gravarAjuste("investimento_semeado", "1");
+    return !existe.length;
+  };
+
+  // ------------------------------------------------ investimentos
+  /** Posições gravadas; null se a tabela ainda não foi criada no banco. */
+  api.posicoes = async () => {
+    const r = await sb.from("investimento_posicoes").select("*").order("data", { ascending: false }).limit(500);
+    if (r.error) {
+      if (/investimento_posicoes|does not exist|schema cache/i.test(r.error.message)) return null;
+      throw new Error(r.error.message);
+    }
+    return r.data;
+  };
+  /** Grava a posição de um dia (substitui o que havia nesse dia). */
+  api.salvarPosicao = async (data, inicio, ativos) => {
+    ok(await sb.from("investimento_posicoes").delete().eq("data", data));
+    ok(await sb.from("investimento_posicoes").insert(ativos.map((a) => ({ ...a, data, inicio }))));
+  };
+  api.excluirPosicao = async (data) => ok(await sb.from("investimento_posicoes").delete().eq("data", data));
+  /** Lançamentos na categoria "Investimento" (aplicações e resgates) a partir de uma data. */
+  api.movimentosInvestimento = async (desde) => {
+    const cat = (await api.categorias()).find((c) => c.nome === "Investimento");
+    if (!cat) return [];
+    return ok(await sb.from("lancamentos").select("id, data, valor_centavos, descricao, conta_id, status, categoria_id, fatura, parcela, total_parcelas")
+      .eq("categoria_id", cat.id).neq("status", "cancelado").gte("data", desde).order("data", { ascending: false }));
+  };
   /** Acerta lançamentos já importados: pagamento de fatura que entrou como receita ou sem categoria. */
   api.corrigirPagamentosFatura = async () => {
     tiposConta = null;

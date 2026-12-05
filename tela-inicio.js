@@ -20,8 +20,10 @@ export default {
     const [lancamentos, saldoFim, saldoIni, evolucao, futuras] = await Promise.all([
       ctx.api.lancamentosDoMes(mes), ctx.api.saldos(fim), ctx.api.saldos(L.fimDoMes(L.somarMeses(mes, -1))),
       ctx.api.evolucao(mes), ctx.api.faturasFuturas(mes)]);
+    const invest = L.resumoInvestimentos(await ctx.api.posicoes().catch(() => null) ?? []);
     if (ctx.estado.mes !== mes) return;
-    dados = { mes, lancamentos, saldoFim, saldoIni, evolucao, futuras };
+    dados = { mes, lancamentos, saldoFim, saldoIni, evolucao, futuras,
+              invest: invest && { liquido: invest.liquido, data: invest.data } };
     guardar("inicio:" + mes, dados);
   },
 
@@ -56,6 +58,10 @@ export default {
           <div><span>Sobrou</span><b class="${r.resultado < 0 ? "neg" : ""}">${L.brl(r.resultado)}</b></div>
         </div>${chips}
       </div>
+      ${d.invest ? `<a class="cartao linha" href="#investimentos"><span class="ico" style="background:#23463C1A">📈</span>
+        <div class="mov-txt"><div class="mov-desc"><b>Investimentos</b></div>
+          <div class="mov-meta"><span>líquido em ${d.invest.data.slice(8, 10)}/${d.invest.data.slice(5, 7)}</span></div></div>
+        <b class="mov-val">${L.brl(d.invest.liquido)}</b></a>` : ""}
       ${r.pendentes ? `<div class="aviso"><i></i>${r.pendentes} lançamento${r.pendentes > 1 ? "s" : ""}
         a confirmar quando o extrato chegar</div>` : ""}
       <section><h2>Para onde foi o dinheiro</h2>${categorias(r)}</section>

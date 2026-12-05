@@ -451,3 +451,7 @@ body.travado { overflow: hidden; }
 .hero-plano { margin-top: 0.8rem; padding-top: 0.7rem; border-top: 1px solid rgba(255, 255, 255, 0.12);
               font-size: 0.85rem; opacity: 0.8; }
 .tipo.largo { max-width: none; }
+
+/* Investimentos */
+a.cartao { color: inherit; text-decoration: none; }
+a.cartao.linha { margin-bottom: 1rem; }

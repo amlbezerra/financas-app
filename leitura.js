@@ -170,3 +170,60 @@ export function saldosOFX(texto) {
   return { anterior: { data: somarDias(movs.map((m) => m.data).sort()[0], -1), centavos: anterior },
            final: { data: dataFinal, centavos: final } };
 }
+
+// ---------------------------------------------------------------- relatório de investimentos (PDF do BB)
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4/legacy/build/pdf.min.mjs";
+
+/** Linhas de texto de um PDF (usa o pdf.js, baixado só quando precisa). */
+export async function linhasDoPDF(bytes, pdfjs = null) {
+  if (!pdfjs) {
+    pdfjs = await import(PDFJS);
+    pdfjs.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/legacy/build/pdf.worker.min.mjs`;
+  }
+  const doc = await pdfjs.getDocument({ data: bytes }).promise;
+  let texto = "";
+  for (let i = 1; i <= doc.numPages; i++) {
+    const c = await (await doc.getPage(i)).getTextContent();
+    texto += c.items.map((it) => it.str + (it.hasEOL ? "\n" : " ")).join("") + "\n";
+  }
+  return texto.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+
+const VALOR = "R\\$ ?(-?[\\d.]+,\\d{2})";
+const dataISO = (dma) => `${dma.slice(6, 10)}-${dma.slice(3, 5)}-${dma.slice(0, 2)}`;
+const cent = (v) => Math.round(Number(v.replace(/\./g, "").replace(",", ".")) * 100);
+
+/**
+ * Lê o "Relatório Portfólio de Investimentos" do BB: período e, para cada ativo, saldo bruto no
+ * início, entradas, saídas, saldo bruto no fim, provisão de IR/IOF e saldo líquido.
+ */
+export function lerRelatorioBB(linhas) {
+  const tudo = linhas.join("\n");
+  const per = tudo.match(/Per[ií]odo:?\s+(\d{2}\/\d{2}\/\d{4}) at[ée] (\d{2}\/\d{2}\/\d{4})/);
+  if (!per) throw new Error("Não achei o período no arquivo. É o relatório de investimentos do BB?");
+  const linhaAtivo = new RegExp(`^(.+?) ${VALOR} ${VALOR} ${VALOR} ${VALOR} ${VALOR} ${VALOR} [\\d.,]+%$`);
+  const ler = (ini, fim) => {
+    const r = [];
+    for (let i = Math.max(ini, 0); i < (fim < 0 ? linhas.length : fim); i++) {
+      const m = linhas[i].match(linhaAtivo);
+      if (!m || /^(TOTAL|CARTEIRA)$/i.test(m[1].trim())) continue;
+      r.push({ ativo: m[1].trim(), bruto_inicio_centavos: cent(m[2]), entradas_centavos: cent(m[3]),
+        saidas_centavos: cent(m[4]), bruto_centavos: cent(m[5]), ir_centavos: cent(m[6]), liquido_centavos: cent(m[7]) });
+    }
+    return r;
+  };
+  // Ativo por ativo fica em "Distribuição da carteira"; se não achar, usa as classes do resumo
+  const ini = linhas.findIndex((l) => /^DISTRIBUI[CÇ][AÃ]O DA CARTEIRA/i.test(l));
+  const fim = linhas.findIndex((l, i) => i > ini && /^Liquidez da carteira/i.test(l));
+  let ativos = ini >= 0 ? ler(ini, fim) : [];
+  if (!ativos.length) ativos = ler(0, -1);
+  if (!ativos.length) throw new Error("Não achei os saldos dos investimentos no arquivo.");
+  // nomes repetidos (o mesmo título em datas diferentes) ficam somados
+  const porNome = new Map();
+  for (const a of ativos) {
+    const x = porNome.get(a.ativo);
+    if (!x) { porNome.set(a.ativo, { ...a }); continue; }
+    for (const k of Object.keys(a)) if (k !== "ativo") x[k] += a[k];
+  }
+  return { inicio: dataISO(per[1]), data: dataISO(per[2]), ativos: [...porNome.values()] };
+}

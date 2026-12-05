@@ -25,6 +25,10 @@ export default {
       if (criouDespesas) itens = await ctx.api.itensOrcamento();
       const criouReceitas = await ctx.api.semearReceitas(itens);
       if (criouReceitas) itens = await ctx.api.itensOrcamento();
+      if (criouReceitas !== null && await ctx.api.semearInvestimento()) {
+        itens = await ctx.api.itensOrcamento();
+        await ctx.recarregarCadastros();
+      }
       if (criouDespesas || criouReceitas) {
         aviso("Criei os itens sugeridos. Toque em cada um para preencher o previsto.");
         await ctx.recarregarCadastros();

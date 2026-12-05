@@ -1,8 +1,8 @@
 // Guarda os arquivos do app para abrir rápido. Os dados sempre vêm do Supabase.
-const VERSAO = "financas-v14";
+const VERSAO = "financas-v15";
 const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "logica.js", "config.js", "dados.js", "ui.js", "lancar.js", "detalhe.js",
   "leitura.js", "tela-inicio.js", "tela-gastos.js", "tela-orcamento.js", "tela-revisar.js", "tela-mais.js",
-  "tela-importar.js", "tela-config.js",
+  "tela-importar.js", "tela-config.js", "tela-investimentos.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {

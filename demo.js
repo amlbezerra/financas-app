@@ -15,6 +15,8 @@ const ESQUEMA = {
   orcamento_mes: { unicos: [["item_id", "mes"]] },
   ajustes: { unicos: [["chave"]] },
   membros: { unicos: [["email"]] },
+  investimento_posicoes: { id: true, unicos: [["data", "ativo"]],
+    padrao: { inicio: null, bruto_inicio_centavos: null, entradas_centavos: null, saidas_centavos: null, ir_centavos: null } },
 };
 
 const agora = () => new Date().toISOString().slice(0, 19).replace("T", " ");
@@ -228,7 +230,7 @@ export function dadosDemo(hoje = L.hojeISO()) {
   ];
   const nomes = ["Apartamento", "Veículo", "Claro", "Plano de saúde", "Advogado (superendividamento)",
     "Advogado (ação contra bets)", "Combustível", "Mercado", "Alimentação", "Farmácia", "Lazer", "Salário",
-    "Casa", "Pagamento de fatura"];
+    "Casa", "Pagamento de fatura", "Investimento"];
   const categorias = nomes.map((nome, i) => ({ id: i + 1, nome, transferencia: nome === "Pagamento de fatura" ? 1 : 0 }));
   const cat = (n) => categorias.find((c) => c.nome === n).id;
 
@@ -274,6 +276,12 @@ export function dadosDemo(hoje = L.hojeISO()) {
         fatura: null, compra_id: null, parcela: null, total_parcelas: null, status: "confirmado", origem: "importado", autor: null });
     }
   }
+  // aplicação no Tesouro, vinda do extrato
+  {
+    lancamentos.push({ id: id++, data: L.somarDias(hoje, -20), valor_centavos: -50000, conta_id: 1, categoria_id: cat("Investimento"),
+      descricao: "Tesouro Direto - Aplicação", fatura: null, compra_id: null, parcela: null, total_parcelas: null,
+      status: "confirmado", origem: "importado", autor: null });
+  }
   // lançado à mão e nunca apareceu no extrato
   lancamentos.push({ id: id++, data: L.somarDias(hoje, -12), valor_centavos: -4500, conta_id: 1, categoria_id: cat("Lazer"),
     descricao: "Ingresso show", fatura: null, compra_id: null, parcela: null, total_parcelas: null,
@@ -310,6 +318,14 @@ export function dadosDemo(hoje = L.hojeISO()) {
     ajustes: [{ chave: "orcamento_semeado", valor: "1" }, { chave: "receitas_semeadas", valor: "1" },
               { chave: "dia_inicio_mes", valor: "4" }],
     membros: [{ email: "demo@exemplo.com", nome: "Demonstração" }],
+    investimento_posicoes: [
+      { id: 1, data: L.somarDias(hoje, -40), inicio: L.somarDias(hoje, -200), ativo: "TESOURO RESERVA 2036",
+        bruto_inicio_centavos: 49999, entradas_centavos: 0, saidas_centavos: 0, bruto_centavos: 54420, ir_centavos: 980, liquido_centavos: 53440 },
+      { id: 2, data: L.somarDias(hoje, -3), inicio: L.somarDias(hoje, -170), ativo: "TESOURO RESERVA 2036",
+        bruto_inicio_centavos: 49999, entradas_centavos: 50000, saidas_centavos: 0, bruto_centavos: 105493, ir_centavos: 1236, liquido_centavos: 104257 },
+      { id: 3, data: L.somarDias(hoje, -3), inicio: L.somarDias(hoje, -170), ativo: "CDB BB 100% CDI",
+        bruto_inicio_centavos: 200000, entradas_centavos: 0, saidas_centavos: 0, bruto_centavos: 212040, ir_centavos: 2408, liquido_centavos: 209632 },
+    ],
   };
 }
 

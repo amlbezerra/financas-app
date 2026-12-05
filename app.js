@@ -12,9 +12,10 @@ import revisar from "./tela-revisar.js";
 import mais from "./tela-mais.js";
 import importar from "./tela-importar.js";
 import config from "./tela-config.js";
+import investimentos from "./tela-investimentos.js";
 
 const SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-const TELAS = { inicio, gastos, orcamento, revisar, mais, importar, config };
+const TELAS = { inicio, gastos, orcamento, revisar, mais, importar, config, investimentos };
 const ICONES = {
   inicio: '<path d="M4 11.5 12 5l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
   gastos: '<path d="M6 20V11M12 20V5M18 20v-6"/>',
@@ -186,9 +187,11 @@ async function entrar() {
 async function corrigirFaturas() {
   try {
     const n = await api.corrigirPagamentosFatura();
-    if (!n) return;
+    const ni = await api.corrigirInvestimentos();
+    if (ni) aviso(ni === 1 ? "1 aplicação foi para a categoria Investimento." : `${ni} aplicações foram para a categoria Investimento.`);
+    if (!n && !ni) return;
     await recarregarCadastros();
-    aviso(n === 1 ? "1 pagamento de fatura foi tirado das entradas." : `${n} pagamentos de fatura foram tirados das entradas.`);
+    if (n) aviso(n === 1 ? "1 pagamento de fatura foi tirado das entradas." : `${n} pagamentos de fatura foram tirados das entradas.`);
     carregar();
   } catch (e) { console.error(e); }
 }
