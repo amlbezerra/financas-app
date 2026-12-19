@@ -353,28 +353,46 @@ export function ehInvestimento(descricao, tipoConta) {
   return /TESOURO|APLICACAO|\bAPLIC\b|RESGATE|\bCDB\b|\bLCI\b|\bLCA\b|POUPANCA|RENDE FACIL|INVESTIMENTO|FUNDO DE INV/.test(d);
 }
 
+/** O nome do ativo guarda a instituição como prefixo ("Nubank · Tesouro Selic 2031"); sem prefixo é BB. */
+export const SEP_INST = " · ";
+export function instituicaoDe(ativo) {
+  const k = (ativo ?? "").indexOf(SEP_INST);
+  return k > 0 ? ativo.slice(0, k) : "BB";
+}
+export function nomeDoAtivo(ativo) {
+  const k = (ativo ?? "").indexOf(SEP_INST);
+  return k > 0 ? ativo.slice(k + SEP_INST.length) : ativo;
+}
+export const comInstituicao = (inst, nome) => `${inst}${SEP_INST}${nome}`;
+
 /**
- * Resumo das posições de investimento: a última posição por ativo, os totais e o rendimento do
- * período do último relatório (saldo final − saldo inicial − entradas + saídas).
+ * Resumo dos investimentos: para cada instituição vale a posição mais recente; os totais somam
+ * as instituições. O rendimento soma o que os relatórios permitem calcular
+ * (saldo final − saldo inicial − entradas + saídas).
  */
 export function resumoInvestimentos(posicoes) {
-  if (!posicoes.length) return null;
-  const datas = [...new Set(posicoes.map((p) => p.data))].sort();
-  const data = datas[datas.length - 1];
-  const ativos = posicoes.filter((p) => p.data === data).sort((a, b) => b.bruto_centavos - a.bruto_centavos);
+  if (!posicoes?.length) return null;
   const soma = (lista, campo) => lista.reduce((s, p) => s + (Number(p[campo]) || 0), 0);
-  const comPeriodo = ativos.filter((p) => p.bruto_inicio_centavos != null);
-  const historico = datas.map((d) => {
-    const doDia = posicoes.filter((p) => p.data === d);
-    return { data: d, bruto: soma(doDia, "bruto_centavos"), liquido: soma(doDia, "liquido_centavos") };
-  }).reverse();
+  const grupos = new Map();
+  for (const p of posicoes) {
+    const inst = instituicaoDe(p.ativo);
+    const chave = `${inst}|${p.data}`;
+    if (!grupos.has(chave)) grupos.set(chave, { instituicao: inst, data: p.data, ativos: [] });
+    grupos.get(chave).ativos.push(p);
+  }
+  const todos = [...grupos.values()].map((g) => ({
+    ...g, bruto: soma(g.ativos, "bruto_centavos"), liquido: soma(g.ativos, "liquido_centavos"),
+  })).sort((a, b) => b.data.localeCompare(a.data) || a.instituicao.localeCompare(b.instituicao));
+  const atuais = [];
+  for (const g of todos) if (!atuais.some((a) => a.instituicao === g.instituicao)) atuais.push(g);
+  for (const g of atuais) g.ativos.sort((a, b) => b.bruto_centavos - a.bruto_centavos);
+  const ativos = atuais.flatMap((g) => g.ativos);
+  const comRend = ativos.filter((p) => p.bruto_inicio_centavos != null);
   return {
-    data, ativos, historico,
+    data: atuais.map((g) => g.data).sort().at(-1), instituicoes: atuais, historico: todos,
     bruto: soma(ativos, "bruto_centavos"), liquido: soma(ativos, "liquido_centavos"),
-    inicio: comPeriodo[0]?.inicio ?? null,
-    rendimento: comPeriodo.length ? soma(comPeriodo, "bruto_centavos") - soma(comPeriodo, "bruto_inicio_centavos")
-      - soma(comPeriodo, "entradas_centavos") + soma(comPeriodo, "saidas_centavos") : null,
-    entradas: comPeriodo.length ? soma(comPeriodo, "entradas_centavos") : null,
+    rendimento: comRend.length ? soma(comRend, "bruto_centavos") - soma(comRend, "bruto_inicio_centavos")
+      - soma(comRend, "entradas_centavos") + soma(comRend, "saidas_centavos") : null,
   };
 }
 

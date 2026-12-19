@@ -194,6 +194,68 @@ const dataISO = (dma) => `${dma.slice(6, 10)}-${dma.slice(3, 5)}-${dma.slice(0, 
 const cent = (v) => Math.round(Number(v.replace(/\./g, "").replace(",", ".")) * 100);
 
 /**
+ * Lê o relatório de investimentos em PDF: "Relatório Portfólio de Investimentos" do BB ou
+ * "Extrato de Custódia" do Nubank. Devolve { instituicao, inicio, data, ativos }.
+ */
+export function lerRelatorioInvestimentos(linhas) {
+  const tudo = linhas.join("\n");
+  if (/Extrato de Cust[óo]dia/i.test(tudo) && /Nu (Investimentos|Pagamentos)|Caixinha|NU INVESTIMENTOS/i.test(tudo)) return lerCustodiaNubank(linhas);
+  if (/Per[ií]odo:?\s+\d{2}\/\d{2}\/\d{4} at[ée]/.test(tudo)) return { instituicao: "BB", ...lerRelatorioBB(linhas) };
+  throw new Error("Não reconheci o arquivo. Use o relatório de investimentos do BB ou o extrato de custódia do Nubank.");
+}
+
+/** "Extrato de Custódia" do Nubank: posição na data, ativo por ativo (caixinhas, Tesouro, CDB…). */
+export function lerCustodiaNubank(linhas) {
+  const tudo = linhas.join("\n");
+  const d = tudo.match(/Cust[óo]dia em:?\s*(\d{2}\/\d{2}\/\d{4})/);
+  if (!d) throw new Error("Não achei a data da custódia no arquivo.");
+  const NUM = /^-?[\d.]+,\d{2,}$/, DATA = /^\d{2}\/\d{2}\/\d{4}$/;
+  const ativos = [], resumo = [];
+  let secao = null, caixinha = null, temAplicado = false, noResumo = false;
+  for (const linha of linhas) {
+    if (/^Tipo de investimento/i.test(linha)) { noResumo = true; continue; }
+    const sec = linha.match(/^Cust[óo]dia em (?!:)(.+)$/i);
+    if (sec) { secao = sec[1].trim(); caixinha = null; noResumo = false; continue; }
+    const cx = linha.match(/^Caixinha "(.+)"/i);
+    if (cx) { caixinha = cx[1]; continue; }
+    if (/^Tipo de Ativo/i.test(linha)) { temAplicado = /Valor aplicado/i.test(linha); continue; }
+    const tokens = linha.split(" ");
+    const iNum = tokens.findIndex((t) => NUM.test(t) || DATA.test(t));
+    if (iNum <= 0) continue;
+    const nome = tokens.slice(0, iNum).join(" ");
+    const nums = tokens.slice(iNum).filter((t) => NUM.test(t)).map(cent);
+    if (nums.length < 2) continue;
+    if (noResumo) {
+      if (/^Total/i.test(nome)) { noResumo = false; continue; }
+      if (nums.length >= 4) resumo.push({ secao: nome, bruto: nums[0], liquido: nums[nums.length - 1] });
+      continue;
+    }
+    if (!secao || /^Total/i.test(nome)) continue;
+    // saldo líquido é o último número; o bruto é aquele que, menos os descontos que vêm depois, dá o líquido
+    const liq = nums[nums.length - 1];
+    let ib = -1;
+    for (let i = 0; i < nums.length - 1; i++) {
+      const desc = nums.slice(i + 1, -1).reduce((a, b) => a + b, 0);
+      if (Math.abs(nums[i] - desc - liq) <= 1) { ib = i; break; }
+    }
+    if (ib < 0) continue;
+    const nomeEmissor = nome.replace(/\s+Nubank$/i, "");
+    ativos.push({
+      secao, ativo: caixinha ? `${caixinha} (${nomeEmissor})` : nomeEmissor,
+      bruto_centavos: nums[ib], liquido_centavos: liq, ir_centavos: nums[ib] - liq,
+      ...(temAplicado && ib >= 1 ? { bruto_inicio_centavos: 0, entradas_centavos: nums[ib - 1], saidas_centavos: 0 } : {}),
+    });
+  }
+  // tipo de investimento do resumo sem detalhe legível: entra pelo total do resumo
+  for (const r of resumo) {
+    const det = ativos.filter((a) => a.secao.toLowerCase() === r.secao.toLowerCase());
+    if (!det.length) ativos.push({ secao: r.secao, ativo: r.secao, bruto_centavos: r.bruto, liquido_centavos: r.liquido, ir_centavos: r.bruto - r.liquido });
+  }
+  if (!ativos.length) throw new Error("Não achei os saldos dos investimentos no arquivo.");
+  return { instituicao: "Nubank", inicio: null, data: dataISO(d[1]), ativos: ativos.map(({ secao, ...a }) => a) };
+}
+
+/**
  * Lê o "Relatório Portfólio de Investimentos" do BB: período e, para cada ativo, saldo bruto no
  * início, entradas, saídas, saldo bruto no fim, provisão de IR/IOF e saldo líquido.
  */

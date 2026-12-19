@@ -23,7 +23,7 @@ export default {
     const invest = L.resumoInvestimentos(await ctx.api.posicoes().catch(() => null) ?? []);
     if (ctx.estado.mes !== mes) return;
     dados = { mes, lancamentos, saldoFim, saldoIni, evolucao, futuras,
-              invest: invest && { liquido: invest.liquido, data: invest.data } };
+              invest: invest && { liquido: invest.liquido, onde: invest.instituicoes.map((g) => g.instituicao).join(" e ") } };
     guardar("inicio:" + mes, dados);
   },
 
@@ -60,7 +60,7 @@ export default {
       </div>
       ${d.invest ? `<a class="cartao linha" href="#investimentos"><span class="ico" style="background:#23463C1A">📈</span>
         <div class="mov-txt"><div class="mov-desc"><b>Investimentos</b></div>
-          <div class="mov-meta"><span>líquido em ${d.invest.data.slice(8, 10)}/${d.invest.data.slice(5, 7)}</span></div></div>
+          <div class="mov-meta"><span>líquido · ${d.invest.onde}</span></div></div>
         <b class="mov-val">${L.brl(d.invest.liquido)}</b></a>` : ""}
       ${r.pendentes ? `<div class="aviso"><i></i>${r.pendentes} lançamento${r.pendentes > 1 ? "s" : ""}
         a confirmar quando o extrato chegar</div>` : ""}

@@ -356,12 +356,18 @@ export function criarApi(sb) {
     }
     return r.data;
   };
-  /** Grava a posição de um dia (substitui o que havia nesse dia). */
-  api.salvarPosicao = async (data, inicio, ativos) => {
-    ok(await sb.from("investimento_posicoes").delete().eq("data", data));
-    ok(await sb.from("investimento_posicoes").insert(ativos.map((a) => ({ ...a, data, inicio }))));
+  /** Grava a posição de uma instituição num dia (substitui o que ela tinha nesse dia). */
+  api.salvarPosicao = async (instituicao, data, inicio, ativos) => {
+    await api.excluirPosicao(instituicao, data);
+    if (!ativos.length) return;
+    ok(await sb.from("investimento_posicoes").insert(ativos.map((a) => ({
+      ...a, ativo: L.comInstituicao(instituicao, L.nomeDoAtivo(a.ativo)), data, inicio }))));
   };
-  api.excluirPosicao = async (data) => ok(await sb.from("investimento_posicoes").delete().eq("data", data));
+  api.excluirPosicao = async (instituicao, data) => {
+    const r = ok(await sb.from("investimento_posicoes").select("id, ativo").eq("data", data));
+    const ids = r.filter((p) => L.instituicaoDe(p.ativo) === instituicao).map((p) => p.id);
+    if (ids.length) ok(await sb.from("investimento_posicoes").delete().in("id", ids));
+  };
   /** Lançamentos na categoria "Investimento" (aplicações e resgates) a partir de uma data. */
   api.movimentosInvestimento = async (desde) => {
     const cat = (await api.categorias()).find((c) => c.nome === "Investimento");

@@ -323,8 +323,8 @@ export function dadosDemo(hoje = L.hojeISO()) {
         bruto_inicio_centavos: 49999, entradas_centavos: 0, saidas_centavos: 0, bruto_centavos: 54420, ir_centavos: 980, liquido_centavos: 53440 },
       { id: 2, data: L.somarDias(hoje, -3), inicio: L.somarDias(hoje, -170), ativo: "TESOURO RESERVA 2036",
         bruto_inicio_centavos: 49999, entradas_centavos: 50000, saidas_centavos: 0, bruto_centavos: 105493, ir_centavos: 1236, liquido_centavos: 104257 },
-      { id: 3, data: L.somarDias(hoje, -3), inicio: L.somarDias(hoje, -170), ativo: "CDB BB 100% CDI",
-        bruto_inicio_centavos: 200000, entradas_centavos: 0, saidas_centavos: 0, bruto_centavos: 212040, ir_centavos: 2408, liquido_centavos: 209632 },
+      { id: 3, data: L.somarDias(hoje, -10), inicio: null, ativo: "Nubank · Nu Reserva (RDB Resgate Imediato)",
+        bruto_centavos: 80326, ir_centavos: 240, liquido_centavos: 80086 },
     ],
   };
 }
