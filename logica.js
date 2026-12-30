@@ -94,23 +94,32 @@ export function filtroMes(mes) {
 }
 
 /** Totais do mês; pagamento de fatura (categoria de transferência) fica de fora. */
+/**
+ * Entrada numa categoria que teve gastos no mesmo conjunto é devolução (estorno, reembolso):
+ * abate o gasto da categoria em vez de contar como receita.
+ */
+export function ehDevolucaoEm(lancamentos, categorias) {
+  const comGasto = new Set(lancamentos.filter((l) => l.valor_centavos < 0 && l.categoria_id != null
+    && !categorias.get(l.categoria_id)?.transferencia).map((l) => l.categoria_id));
+  return (l) => l.valor_centavos > 0 && comGasto.has(l.categoria_id);
+}
+
 export function resumoMes(lancamentos, categorias) {
   let receitas = 0, despesas = 0, pendentes = 0;
   const porCat = new Map();
+  const devolucao = ehDevolucaoEm(lancamentos, categorias);
   for (const l of lancamentos) {
     if (l.status === "pendente") pendentes++;
     const cat = categorias.get(l.categoria_id);
     if (cat?.transferencia) continue;
-    if (l.valor_centavos > 0) receitas += l.valor_centavos;
-    else {
-      despesas -= l.valor_centavos;
-      const nome = cat?.nome ?? "Sem categoria";
-      const atual = porCat.get(nome) ?? { nome, valor: 0, qtd: 0 };
-      atual.valor -= l.valor_centavos; atual.qtd++;
-      porCat.set(nome, atual);
-    }
+    if (l.valor_centavos > 0 && !devolucao(l)) { receitas += l.valor_centavos; continue; }
+    despesas -= l.valor_centavos;
+    const nome = cat?.nome ?? "Sem categoria";
+    const atual = porCat.get(nome) ?? { nome, valor: 0, qtd: 0 };
+    atual.valor -= l.valor_centavos; atual.qtd++;
+    porCat.set(nome, atual);
   }
-  const porCategoria = [...porCat.values()].sort((a, b) => b.valor - a.valor);
+  const porCategoria = [...porCat.values()].filter((c) => c.valor > 0).sort((a, b) => b.valor - a.valor);
   return { receitas, despesas, resultado: receitas - despesas, pendentes, porCategoria };
 }
 
@@ -258,10 +267,12 @@ export function execucaoOrcamento(todos, ajustesMes, lancamentos, categorias, co
     [item.rotulo, item.classe, item.detalhe] = statusReceita(item, mes, hoje);
     return item;
   });
-  const outrasReceitas = entradas.filter((l) => !recCats.has(l.categoria_id)).reduce((s, l) => s + l.valor_centavos, 0);
+  const outrasReceitas = entradas.filter((l) => !recCats.has(l.categoria_id) && !ehDevolucaoEm(lanc, categorias)(l)).reduce((s, l) => s + l.valor_centavos, 0);
+  const devolucao = ehDevolucaoEm(lanc, categorias);
+  const devolvido = entradas.filter(devolucao).reduce((s, l) => s + l.valor_centavos, 0);
   const real = {
-    receitas: entradas.reduce((s, l) => s + l.valor_centavos, 0),
-    despesas: -lanc.filter((l) => l.valor_centavos < 0).reduce((s, l) => s + l.valor_centavos, 0) || 0,
+    receitas: entradas.reduce((s, l) => s + l.valor_centavos, 0) - devolvido,
+    despesas: (-lanc.filter((l) => l.valor_centavos < 0).reduce((s, l) => s + l.valor_centavos, 0) || 0) - devolvido,
   };
   return { itens: resultado, faturaTotal, receitas, outrasReceitas, real };
 }

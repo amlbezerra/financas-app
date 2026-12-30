@@ -60,8 +60,7 @@ export default {
     const base = dados.lancamentos.filter((l) => !cats.get(l.categoria_id)?.transferencia
       && (!f.contas.size || f.contas.has(l.conta_id)));
     // entrada numa categoria que tem gastos no período é devolução: abate o gasto (como no orçamento)
-    const comGasto = new Set(base.filter((l) => l.valor_centavos < 0 && l.categoria_id != null).map((l) => l.categoria_id));
-    const devolucao = (l) => l.valor_centavos > 0 && comGasto.has(l.categoria_id);
+    const devolucao = L.ehDevolucaoEm(base, cats);
     const movs = base.filter((l) => f.tipo === "gastos" ? l.valor_centavos < 0 || devolucao(l)
       : l.valor_centavos > 0 && !devolucao(l));
     if (!movs.length) {
