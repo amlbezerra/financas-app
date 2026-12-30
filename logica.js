@@ -154,7 +154,7 @@ const ICONES = [["apart", "🏠"], ["aluguel", "🏠"], ["casa", "🏠"], ["cond
   ["educa", "📚"], ["escola", "📚"], ["pet", "🐾"], ["salár", "💰"], ["salar", "💰"],
   ["tarifa", "🏦"], ["imposto", "🧾"], ["cartão", "💳"], ["fatura", "💳"],
   ["presente", "🎁"], ["viag", "✈️"], ["roupa", "👕"], ["pessoa", "👤"],
-  ["invest", "📈"], ["sem categoria", "❔"]];
+  ["invest", "📈"], ["receb", "💵"], ["auxil", "🔬"], ["pesquis", "🔬"], ["sem categoria", "❔"]];
 
 export function icone(nome) {
   const n = (nome ?? "").toLowerCase();

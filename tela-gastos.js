@@ -57,20 +57,26 @@ export default {
     if (!dados || dados.chave !== `${ini}|${fim}`) return topo + `<p class="vazio">Carregando…</p>`;
 
     const cats = ctx.estado.categorias;
-    const movs = dados.lancamentos.filter((l) => !cats.get(l.categoria_id)?.transferencia
-      && (f.tipo === "gastos" ? l.valor_centavos < 0 : l.valor_centavos > 0)
+    const base = dados.lancamentos.filter((l) => !cats.get(l.categoria_id)?.transferencia
       && (!f.contas.size || f.contas.has(l.conta_id)));
+    // entrada numa categoria que tem gastos no período é devolução: abate o gasto (como no orçamento)
+    const comGasto = new Set(base.filter((l) => l.valor_centavos < 0 && l.categoria_id != null).map((l) => l.categoria_id));
+    const devolucao = (l) => l.valor_centavos > 0 && comGasto.has(l.categoria_id);
+    const movs = base.filter((l) => f.tipo === "gastos" ? l.valor_centavos < 0 || devolucao(l)
+      : l.valor_centavos > 0 && !devolucao(l));
     if (!movs.length) {
       return topo + `<p class="vazio">Nenhum${f.tipo === "gastos" ? " gasto" : "a receita"} neste período.</p>`;
     }
     const grupos = new Map();
     for (const l of movs) {
       const nome = cats.get(l.categoria_id)?.nome ?? "Sem categoria";
-      const g = grupos.get(nome) ?? { nome, valor: 0, itens: [] };
-      g.valor += Math.abs(l.valor_centavos); g.itens.push(l);
+      const g = grupos.get(nome) ?? { nome, valor: 0, itens: [], devolvido: 0 };
+      g.valor += f.tipo === "gastos" ? -l.valor_centavos : l.valor_centavos; g.itens.push(l);
+      if (devolucao(l)) g.devolvido += l.valor_centavos;
       grupos.set(nome, g);
     }
-    const resumo = [...grupos.values()].sort((a, b) => b.valor - a.valor);
+    const resumo = [...grupos.values()].filter((g) => g.valor > 0).sort((a, b) => b.valor - a.valor);
+    if (!resumo.length) return topo + `<p class="vazio">Nenhum${f.tipo === "gastos" ? " gasto" : "a receita"} neste período.</p>`;
     const total = resumo.reduce((s, g) => s + g.valor, 0);
     const maior = resumo[0].valor;
 
@@ -86,16 +92,17 @@ export default {
     const listas = resumo.map((g) => `
       <details class="gcat"><summary>
         ${icone(g.nome)}
-        <span class="gcat-txt"><b>${esc(g.nome)}</b><small>${g.itens.length} lançamento${g.itens.length > 1 ? "s" : ""}</small></span>
+        <span class="gcat-txt"><b>${esc(g.nome)}</b><small>${g.itens.length} lançamento${g.itens.length > 1 ? "s" : ""}${g.devolvido ? ` · devolução de ${L.brl(g.devolvido)}` : ""}</small></span>
         <span class="gcat-val"><b>${L.brl(g.valor)}</b><small>${(g.valor / total * 100).toFixed(1).replace(".", ",")}%</small></span>
         <span class="gcat-chev" aria-hidden="true">›</span>
       </summary><div class="gcat-lista">${g.itens.map((l) => {
         const meta = [l.data.slice(8, 10) + "/" + l.data.slice(5, 7), esc(ctx.estado.contasMap.get(l.conta_id)?.nome ?? "")];
         if (l.total_parcelas) meta.push(`parcela ${l.parcela}/${l.total_parcelas}`);
         if (l.status === "pendente") meta.push(`<span class="selo">a confirmar</span>`);
+        if (devolucao(l)) meta.push(`<span class="selo">devolução</span>`);
         return `<button class="linha-toque" data-acao="mov" data-valor="${l.id}"><div class="mov sem-ico"><div class="mov-txt"><div class="mov-desc">${esc(l.descricao || g.nome)}</div>
           <div class="mov-meta">${meta.map((m) => `<span>${m}</span>`).join("")}</div></div>
-          <span class="mov-val">${L.brl(Math.abs(l.valor_centavos))}</span></div></button>`;
+          <span class="mov-val${devolucao(l) ? " pos" : ""}">${devolucao(l) ? "+ " : ""}${L.brl(Math.abs(l.valor_centavos))}</span></div></button>`;
       }).join("")}</div></details>`).join("");
 
     return topo + `

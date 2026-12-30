@@ -186,6 +186,10 @@ async function entrar() {
 /** Pagamento da fatura anterior que entrou como receita no cartão vira transferência. */
 async function corrigirFaturas() {
   try {
+    const cats = await api.categorias();
+    const faltam = ["Outros recebimentos", "Auxílio pesquisador"].filter((n) => !cats.some((c) => c.nome === n));
+    for (const nome of faltam) await api.criarCategoria(nome);
+    if (faltam.length) await recarregarCadastros();
     const n = await api.corrigirPagamentosFatura();
     const ni = await api.corrigirInvestimentos();
     if (ni) aviso(ni === 1 ? "1 aplicação foi para a categoria Investimento." : `${ni} aplicações foram para a categoria Investimento.`);
